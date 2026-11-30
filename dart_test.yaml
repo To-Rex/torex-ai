@@ -1,0 +1,6 @@
+tags:
+  golden:
+    # Golden screenshots are rendered by the host's font engine, so pixels
+    # differ between macOS and Linux. They run locally and on a macOS runner,
+    # never on the Linux CI image.
+    skip: false
