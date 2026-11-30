@@ -29,6 +29,11 @@ android/.cxx/
 # Golden diffs produced by failing tests
 **/failures/
 
+# Demo credentials — never commit a shared API key.
+# Supply it with --dart-define=DEPLOY_DEMO_KEY=... or ./tool/prepare_demo_key.sh
+assets/demo_keys.json
+.env.demo
+
 # macOS
 .DS_Store
 

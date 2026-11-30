@@ -22,6 +22,10 @@ class SecureKeyStore {
 
   static const _prefix = 'torex.provider.key.';
 
+  /// Reserved id for the key the app ships with (Deploy demo). Keeping it
+  /// separate means a user-supplied key always wins and is never overwritten.
+  static const demoKeyId = '__demo_deploy__';
+
   String _keyFor(String providerId) => '$_prefix$providerId';
 
   Future<String?> read(String providerId) async {

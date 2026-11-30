@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -20,9 +21,12 @@ import '../../../core/ui/surfaces.dart';
 import '../../chat/presentation/archive_screen.dart';
 import '../../chat/presentation/chat_providers.dart';
 import '../../chat/presentation/widgets/model_picker.dart';
+import '../../legal/presentation/legal_screens.dart';
 import '../../projects/presentation/folders_screen.dart';
 import '../../prompts/presentation/prompt_library.dart';
 import '../../providers/presentation/providers_screen.dart';
+import '../../reports/data/report_repository.dart';
+import '../../reports/presentation/report_sheet.dart';
 import '../data/workspace_transfer.dart';
 import '../domain/app_settings.dart';
 import 'appearance_sheet.dart';
@@ -71,6 +75,32 @@ class SettingsScreen extends ConsumerWidget {
               ),
             ],
           ),
+          if (ref.watch(providerKeysProvider.notifier).hasDemoKey)
+            Container(
+              margin: const EdgeInsets.only(bottom: 14),
+              padding: const EdgeInsets.all(13),
+              decoration: BoxDecoration(
+                color: p.accentSoft,
+                borderRadius: BorderRadius.circular(Radii.md),
+                border: Border.all(color: p.accent.withValues(alpha: 0.25)),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.vpn_key_outlined, size: 16, color: p.accent),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      l10n.demoKeyNotice,
+                      style: TextStyle(
+                        fontSize: 12,
+                        height: 1.45,
+                        color: p.inkSecondary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           _SettingsGroup(
             title: l10n.settingsProviders,
             children: [
@@ -250,6 +280,22 @@ class SettingsScreen extends ConsumerWidget {
             title: l10n.about,
             children: [
               _SettingsRow(
+                icon: Icons.privacy_tip_outlined,
+                label: l10n.privacyPolicy,
+                value: l10n.privacyPolicySubtitle,
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const PrivacyPolicyScreen()),
+                ),
+              ),
+              _SettingsRow(
+                icon: Icons.flag_outlined,
+                label: l10n.reportHistory,
+                value: l10n.reportFromAnswer,
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const ReportsScreen()),
+                ),
+              ),
+              _SettingsRow(
                 icon: Icons.info_outline_rounded,
                 label: l10n.aboutTitle,
                 value: l10n.aboutVersion(_version),
@@ -264,8 +310,63 @@ class SettingsScreen extends ConsumerWidget {
               _SettingsRow(
                 icon: Icons.mail_outline_rounded,
                 label: l10n.contactSupport,
-                value: l10n.supportEmail,
-                onTap: () => context.showNotice(l10n.supportEmail),
+                value: ReportRepository.supportEmail,
+                onTap: () => showModalBottomSheet<void>(
+                  context: context,
+                  backgroundColor: Colors.transparent,
+                  builder: (_) => Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Container(
+                      padding: const EdgeInsets.all(18),
+                      decoration: BoxDecoration(
+                        color: p.surfaceElevated,
+                        borderRadius: BorderRadius.circular(Radii.lg),
+                        border: Border.all(color: p.hairline),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            l10n.contactSupport,
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          const SizedBox(height: 10),
+                          const SelectableText(
+                            ReportRepository.supportEmail,
+                            style: TextStyle(
+                              fontFamily: 'JetBrainsMono',
+                              fontSize: 13,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          const SelectableText(
+                            ReportRepository.androidSupportEmail,
+                            style: TextStyle(
+                              fontFamily: 'JetBrainsMono',
+                              fontSize: 13,
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          OutlinedButton(
+                            onPressed: () {
+                              unawaited(
+                                Clipboard.setData(
+                                  const ClipboardData(
+                                    text: ReportRepository.supportEmail,
+                                  ),
+                                ),
+                              );
+                              Navigator.pop(context);
+                              context.showNotice(l10n.copied);
+                            },
+                            child: Text(l10n.copy),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ],
           ),
@@ -591,6 +692,15 @@ class SettingsScreen extends ConsumerWidget {
                     fontSize: 14,
                     height: 1.6,
                     color: p.inkSecondary,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  l10n.disclaimer,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    height: 1.5,
+                    color: p.inkTertiary,
                   ),
                 ),
                 const SizedBox(height: 18),

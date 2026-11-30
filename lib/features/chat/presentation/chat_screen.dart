@@ -16,6 +16,7 @@ import '../../../core/ui/app_sheet.dart';
 import '../../../core/ui/pressable.dart';
 import '../../attachments/presentation/attachment_picker.dart';
 import '../../prompts/presentation/prompt_library.dart';
+import '../../reports/presentation/report_sheet.dart';
 import '../domain/chat_models.dart';
 import 'chat_providers.dart';
 import 'widgets/chat_actions_sheet.dart';
@@ -276,6 +277,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                                           .notifier,
                                     )
                                     .retry()
+                              : null,
+                          onReport: message.isAssistant
+                              ? () => ReportAnswerSheet.show(
+                                  context,
+                                  chatId: widget.chatId,
+                                  messageId: message.id,
+                                  answer: message.content,
+                                  modelId: message.modelId,
+                                  providerId: message.providerId,
+                                )
                               : null,
                           onNewVariant: () => _createVariant(message),
                           onNextVariant: message.variantGroupId == null

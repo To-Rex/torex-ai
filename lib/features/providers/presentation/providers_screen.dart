@@ -19,7 +19,7 @@ class ProvidersScreen extends ConsumerWidget {
     final l10n = context.l10n;
     final p = context.palette;
     final providersAsync = ref.watch(providersProvider);
-    final keys = ref.watch(providerKeysProvider);
+    final keys = ref.watch(providerKeysProvider.notifier);
 
     return Scaffold(
       appBar: AppBar(
@@ -64,7 +64,8 @@ class ProvidersScreen extends ConsumerWidget {
               for (final provider in providers)
                 _ProviderCard(
                   provider: provider,
-                  hasKey: (keys[provider.id] ?? '').isNotEmpty,
+                  hasKey: keys.hasKey(provider.id),
+                  usingDemoKey: keys.isUsingDemoKey(provider.id),
                 ),
               const SizedBox(height: 20),
               OutlinedButton.icon(
@@ -99,10 +100,15 @@ class ProvidersScreen extends ConsumerWidget {
 }
 
 class _ProviderCard extends ConsumerWidget {
-  const _ProviderCard({required this.provider, required this.hasKey});
+  const _ProviderCard({
+    required this.provider,
+    required this.hasKey,
+    this.usingDemoKey = false,
+  });
 
   final ProviderConfig provider;
   final bool hasKey;
+  final bool usingDemoKey;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -167,6 +173,10 @@ class _ProviderCard extends ConsumerWidget {
                         const SizedBox(width: 7),
                         _Tag(label: l10n.builtIn),
                       ],
+                      if (usingDemoKey) ...[
+                        const SizedBox(width: 6),
+                        _Tag(label: l10n.demoKeyBadge, accent: true),
+                      ],
                     ],
                   ),
                   const SizedBox(height: 3),
@@ -220,8 +230,9 @@ class _ProviderCard extends ConsumerWidget {
 }
 
 class _Tag extends StatelessWidget {
-  const _Tag({required this.label});
+  const _Tag({required this.label, this.accent = false});
   final String label;
+  final bool accent;
 
   @override
   Widget build(BuildContext context) {
@@ -229,8 +240,9 @@ class _Tag extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
-        color: p.surfaceSunken,
+        color: accent ? p.accentSoft : p.surfaceSunken,
         borderRadius: BorderRadius.circular(5),
+        border: accent ? Border.all(color: p.accent.withValues(alpha: 0.3)) : null,
       ),
       child: Text(
         label,
@@ -238,7 +250,7 @@ class _Tag extends StatelessWidget {
           fontSize: 9.5,
           fontWeight: FontWeight.w600,
           letterSpacing: 0.2,
-          color: p.inkTertiary,
+          color: accent ? p.accent : p.inkTertiary,
         ),
       ),
     );

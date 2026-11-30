@@ -28,7 +28,7 @@ class ModelPickerSheet extends ConsumerWidget {
     final l10n = context.l10n;
     final p = context.palette;
     final providers = ref.watch(providersProvider).value ?? const [];
-    final keys = ref.watch(providerKeysProvider);
+    final keys = ref.watch(providerKeysProvider.notifier);
     final active = ref.watch(activeModelProvider);
 
     final grouped = [
@@ -123,7 +123,7 @@ class ModelPickerSheet extends ConsumerWidget {
                               color: p.inkTertiary,
                             ),
                           ),
-                          if ((keys[provider.id] ?? '').isEmpty) ...[
+                          if (!keys.hasKey(provider.id)) ...[
                             const SizedBox(width: 6),
                             Icon(
                               Icons.key_off_rounded,
@@ -142,7 +142,7 @@ class ModelPickerSheet extends ConsumerWidget {
                           modelId: model.id,
                           modelLabel: model.label,
                           providerEnabled: provider.enabled,
-                          hasKey: (keys[provider.id] ?? '').isNotEmpty,
+                          hasKey: keys.hasKey(provider.id),
                           allowsKeyless: provider.allowsKeylessRequests,
                         ),
                         selected:

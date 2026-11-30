@@ -3,6 +3,40 @@
 All notable changes to Torex AI are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.4.0] — 2026-11-30
+
+### Added
+Store-readiness work: the app now satisfies the review requirements that were
+previously missing.
+
+- **Report an answer.** Every assistant reply carries a flag action. The sheet
+  collects a structured reason (harmful, sexual, hate, violence, incorrect,
+  other) plus an optional note, stores the report locally with a bounded excerpt
+  and hands it to the support mailbox through the system share sheet. Settings →
+  Report history lists every report with resend and delete.
+- **AI disclaimer** on the first conversation, acknowledged once and remembered.
+- **Privacy policy** inside the app, describing what is actually stored, where
+  keys live and what is never collected.
+- **`PrivacyInfo.xcprivacy`** declaring UserDefaults, file timestamp and disk
+  space usage, with no tracking and no collected data. Verified present in the
+  built app bundle.
+- **Demo Deploy key.** A build can ship a shared key for the Deploy provider so a
+  reviewer (and a new user) can try the app immediately. The user's own key
+  always takes precedence; the demo key is labelled in Settings and in the model
+  picker.
+- **Support mailboxes:** `torex.amaki@icloud.com` (iOS) and
+  `torex.amaki@gmail.com` (Android), replacing the unreachable placeholder.
+- **Trademark disclaimer** in About and in the privacy policy.
+
+### Security
+- The demo key is never committed. It arrives through
+  `--dart-define=DEPLOY_DEMO_KEY=...` or `tool/prepare_demo_key.sh`, which writes
+  a git-ignored `assets/demo_keys.json`. Publishing a shared key in a public
+  repository would hand it to everyone who clones it.
+
+### Schema
+- v4 adds the `reports` table with a migration that preserves existing data.
+
 ## [1.3.1] — 2026-11-30
 
 ### Fixed

@@ -157,6 +157,29 @@ Qo‘llab-quvvatlanadigan dialektlar:
 - **Arxiv va statistika** — arxivlangan suhbatlar va token statistikasi.
 - **To‘liq zaxira** — zip ichida baza, fayllar va sozlamalar.
 
+## Demo kalit va maxfiylik
+
+**Demo kalit.** Ilova Deploy provayderi uchun umumiy kalit bilan ham ishlashi
+mumkin, shunda yangi foydalanuvchi darhol sinab ko‘radi. Kalit hech qachon
+repozitoriyga yozilmaydi:
+
+```bash
+# Variant 1 — to‘g‘ridan-to‘g‘ri build vaqtida
+flutter build ipa --dart-define=DEPLOY_DEMO_KEY="$DEPLOY_DEMO_KEY"
+
+# Variant 2 — lokal fayl orqali (git-ignored)
+cp .env.demo.example .env.demo   # kalitni kiriting
+./tool/prepare_demo_key.sh
+```
+
+Foydalanuvchi o‘z kalitini kiritsa, u **har doim** demo kalitdan ustun turadi.
+
+**Maxfiylik.** `ios/Runner/PrivacyInfo.xcprivacy` — kuzatuv yo‘q, ma’lumot
+yig‘ilmaydi. Batafsil: ilova ichida **Sozlamalar → Maxfiylik siyosati**.
+
+**Shikoyat.** Har bir AI javobida bayroq tugmasi bor; shikoyat qurilmada
+saqlanadi va `torex.amaki@icloud.com` manziliga yuboriladi.
+
 ## Hujjatlar
 
 | Fayl | Mazmuni |

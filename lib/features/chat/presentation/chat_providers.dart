@@ -289,7 +289,8 @@ class ChatRuntimeController extends Notifier<ChatRuntime> {
     if (resolved == null) return null;
 
     final config = resolved.config;
-    final key = ref.read(providerKeysProvider)[config.id] ?? '';
+    final key =
+        ref.read(providerKeysProvider.notifier).keyFor(config.id) ?? '';
     if (!config.enabled) return null;
     if (key.isEmpty && !config.allowsKeylessRequests) return null;
 
@@ -441,7 +442,7 @@ class ChatRuntimeController extends Notifier<ChatRuntime> {
     // Read straight from storage: a chat can be sent from a screen that does
     // not render the provider list, in which case the stream has no value yet.
     final providers = await ref.read(providerRepositoryProvider).all();
-    final keys = ref.read(providerKeysProvider);
+    final keys = ref.read(providerKeysProvider.notifier);
 
     final resolved = _resolveSelection(selection, providers, chat);
     if (resolved == null) {
@@ -455,7 +456,8 @@ class ChatRuntimeController extends Notifier<ChatRuntime> {
     final config = resolved.config;
     final modelId = resolved.modelId;
 
-    final key = keys[config.id] ?? '';
+    // The user's own key always wins; the bundled demo key is a fallback.
+    final key = keys.keyFor(config.id) ?? '';
     if (!config.enabled) {
       state = state.copyWith(
         isSending: false,

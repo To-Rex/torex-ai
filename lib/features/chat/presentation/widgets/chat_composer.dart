@@ -337,10 +337,10 @@ class _ModelChip extends ConsumerWidget {
     final p = context.palette;
     final active = ref.watch(activeModelProvider);
     final providers = ref.watch(providersProvider).value ?? const [];
-    final keys = ref.watch(providerKeysProvider);
+    final keys = ref.watch(providerKeysProvider.notifier);
     final noKey =
         active != null &&
-        (keys[active.providerId] ?? '').isEmpty &&
+        !keys.hasKey(active.providerId) &&
         !active.allowsKeyless;
 
     String label = '-';

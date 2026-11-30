@@ -1,12 +1,16 @@
 import 'dart:async';
 import 'dart:convert';
+
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../features/attachments/data/attachment_repository.dart';
 import '../../features/prompts/data/prompt_repository.dart';
 import '../../features/providers/data/provider_repository.dart';
 import '../../features/providers/domain/provider_models.dart';
 import '../../features/settings/data/settings_repository.dart';
 import '../../features/settings/domain/app_settings.dart';
+import '../config/app_config.dart';
 import '../database/app_database.dart';
 import '../database/database_epoch.dart';
 import '../security/secure_key_store.dart';
@@ -88,6 +92,9 @@ final providerKeysProvider =
       ProviderKeysController.new,
     );
 
+/// Id of the provider the bundled demo key belongs to.
+const deployProviderId = 'deploy';
+
 class ProviderKeysController extends Notifier<Map<String, String>> {
   @override
   Map<String, String> build() => const {};
@@ -95,12 +102,53 @@ class ProviderKeysController extends Notifier<Map<String, String>> {
   SecureKeyStore get _store => ref.read(secureKeyStoreProvider);
 
   Future<void> load(Iterable<String> providerIds) async {
-    state = await _store.readAll(providerIds);
+    final keys = await _store.readAll(providerIds);
+    final demo = await _loadDemoKey();
+    state = demo.isEmpty ? keys : {...keys, SecureKeyStore.demoKeyId: demo};
   }
 
-  bool hasKey(String providerId) => (state[providerId] ?? '').isNotEmpty;
+  /// A key baked into this build, if any. Priority:
+  ///   1. what the user typed for the provider,
+  ///   2. `--dart-define=DEPLOY_DEMO_KEY`,
+  ///   3. `assets/demo_keys.json` produced by `tool/prepare_demo_key.sh`.
+  Future<String> _loadDemoKey() async {
+    if (AppConfig.hasDeployDemoKey) return AppConfig.deployDemoKey;
+    final assetKeys = await AppConfig.loadAssetKeys();
+    return assetKeys[deployProviderId] ?? '';
+  }
 
-  String? keyFor(String providerId) => state[providerId];
+  /// The key the user themselves entered, if any.
+  String? userKeyFor(String providerId) {
+    final value = state[providerId];
+    return (value == null || value.isEmpty) ? null : value;
+  }
+
+  /// The demo key this build ships, if any.
+  String get demoKey => state[SecureKeyStore.demoKeyId] ?? '';
+
+  bool get hasDemoKey => demoKey.isNotEmpty;
+
+  /// True when the provider can be used, either through the user's own key or
+  /// through the bundled demo key.
+  bool hasKey(String providerId) {
+    if ((state[providerId] ?? '').isNotEmpty) return true;
+    return providerId == deployProviderId && hasDemoKey;
+  }
+
+  /// The key to send: the user's own key always wins over the demo one.
+  String? keyFor(String providerId) {
+    final own = state[providerId];
+    if (own != null && own.isNotEmpty) return own;
+    if (providerId == deployProviderId && hasDemoKey) return demoKey;
+    return null;
+  }
+
+  /// Whether the active key came from the bundled demo rather than the user.
+  bool isUsingDemoKey(String providerId) {
+    final own = state[providerId];
+    final ownEmpty = own == null || own.isEmpty;
+    return ownEmpty && providerId == deployProviderId && hasDemoKey;
+  }
 
   Future<void> save(String providerId, String apiKey) async {
     await _store.write(providerId, apiKey);
@@ -117,6 +165,13 @@ class ProviderKeysController extends Notifier<Map<String, String>> {
     await _store.delete(providerId);
     state = {...state}..remove(providerId);
   }
+
+  /// Opens the provider editor prefilled for the demo-key upgrade path.
+  bool get canUpgradeFromDemo => hasDemoKey;
+
+  /// Test seam: install a known key map without touching secure storage.
+  @visibleForTesting
+  void debugSeed(Map<String, String> keys) => state = Map.of(keys);
 }
 
 /// All providers, with runtime merge of key availability.
@@ -127,10 +182,11 @@ final providersProvider = StreamProvider<List<ProviderConfig>>((ref) {
 /// Flattened list of selectable models across enabled providers.
 final availableModelsProvider = Provider<List<ModelRefLite>>((ref) {
   final providers = ref.watch(providersProvider).value ?? const [];
-  final keys = ref.watch(providerKeysProvider);
+  final keys = ref.watch(providerKeysProvider.notifier);
   final out = <ModelRefLite>[];
   for (final p in providers) {
     for (final m in p.models) {
+      final usingDemo = keys.isUsingDemoKey(p.id);
       out.add(
         ModelRefLite(
           providerId: p.id,
@@ -138,9 +194,11 @@ final availableModelsProvider = Provider<List<ModelRefLite>>((ref) {
           modelId: m.id,
           modelLabel: m.label,
           providerEnabled: p.enabled,
-          hasKey: (keys[p.id] ?? '').isNotEmpty,
+          // hasKey() already accounts for the bundled demo key.
+          hasKey: keys.hasKey(p.id),
           allowsKeyless: p.allowsKeylessRequests,
           reasoning: m.reasoning,
+          usingDemoKey: usingDemo,
         ),
       );
     }
@@ -158,6 +216,7 @@ class ModelRefLite {
     this.hasKey = false,
     this.allowsKeyless = false,
     this.reasoning = false,
+    this.usingDemoKey = false,
   });
 
   final String providerId;
@@ -172,6 +231,9 @@ class ModelRefLite {
 
   /// Whether the model can stream a chain of thought.
   final bool reasoning;
+
+  /// The key in use is the one bundled with the app, not the user's own.
+  final bool usingDemoKey;
 
   String get displayLabel =>
       (modelLabel?.isNotEmpty ?? false) ? modelLabel! : modelId;

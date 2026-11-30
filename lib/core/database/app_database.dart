@@ -14,6 +14,7 @@ part 'app_database.g.dart';
     Messages,
     Attachments,
     Prompts,
+    Reports,
     Settings,
   ],
 )
@@ -50,7 +51,7 @@ class AppDatabase extends _$AppDatabase {
   }
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -67,6 +68,9 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(messages, messages.reasoningContent);
         await m.addColumn(messages, messages.reasoningTokens);
         await m.addColumn(providers, providers.reasoningEffort);
+      }
+      if (from >= 3 && from < 4) {
+        await m.createTable(reports);
       }
       if (from < 3) {
         // Attachments, prompt library and alternative answers.
@@ -472,6 +476,33 @@ class AppDatabase extends _$AppDatabase {
   Future<void> pruneOrphanAttachments() {
     // Attachments that were picked but never sent are useless after a restart.
     return (delete(attachments)..where((a) => a.messageId.isNull())).go();
+  }
+
+  // ---------------------------------------------------------------------
+  // Reports
+  // ---------------------------------------------------------------------
+
+  Future<void> insertReport(ReportsCompanion row) {
+    return into(reports).insertOnConflictUpdate(row);
+  }
+
+  Stream<List<ReportRow>> watchReports() {
+    return (select(reports)
+          ..orderBy([
+            (r) => OrderingTerm(expression: r.createdAt, mode: OrderingMode.desc),
+          ]))
+        .watch();
+  }
+
+  Future<List<ReportRow>> getReports() {
+    return (select(reports)..orderBy([
+          (r) => OrderingTerm(expression: r.createdAt, mode: OrderingMode.desc),
+        ]))
+        .get();
+  }
+
+  Future<void> deleteReport(String id) {
+    return (delete(reports)..where((r) => r.id.equals(id))).go();
   }
 
   // ---------------------------------------------------------------------

@@ -61,6 +61,8 @@ flutter:
 
   assets:
     - assets/fonts/
+    # Optional at build time; see tool/prepare_demo_key.sh
+    - assets/demo_keys.json
 
   fonts:
     - family: Inter

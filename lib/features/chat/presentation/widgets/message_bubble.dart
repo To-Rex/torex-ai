@@ -25,6 +25,7 @@ class MessageBubble extends ConsumerWidget {
     this.onRetry,
     this.onNextVariant,
     this.onNewVariant,
+    this.onReport,
   });
 
   final ChatMessageEntity message;
@@ -35,6 +36,7 @@ class MessageBubble extends ConsumerWidget {
   final VoidCallback? onRetry;
   final VoidCallback? onNextVariant;
   final VoidCallback? onNewVariant;
+  final VoidCallback? onReport;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -153,6 +155,7 @@ class MessageBubble extends ConsumerWidget {
                 hasVariants: message.variantGroupId != null,
                 onNextVariant: onNextVariant,
                 onNewVariant: isLast ? onNewVariant : null,
+                onReport: onReport,
               ),
             ),
         ],
@@ -270,6 +273,7 @@ class _AssistantActions extends StatelessWidget {
     this.hasVariants = false,
     this.onNextVariant,
     this.onNewVariant,
+    this.onReport,
   });
 
   final String content;
@@ -282,6 +286,7 @@ class _AssistantActions extends StatelessWidget {
   final bool hasVariants;
   final VoidCallback? onNextVariant;
   final VoidCallback? onNewVariant;
+  final VoidCallback? onReport;
 
   @override
   Widget build(BuildContext context) {
@@ -308,6 +313,12 @@ class _AssistantActions extends StatelessWidget {
             icon: Icons.call_split_rounded,
             tooltip: l10n.variantGenerate,
             onTap: onNewVariant,
+          ),
+        if (onReport != null)
+          _ActionIcon(
+            icon: Icons.flag_outlined,
+            tooltip: l10n.reportAnswer,
+            onTap: onReport,
           ),
         if (hasVariants)
           Padding(

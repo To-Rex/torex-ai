@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/l10n_ext.dart';
+import '../../../core/providers/app_providers.dart';
 import '../../../core/theme/dimensions.dart';
 import '../../../core/theme/palette.dart';
 import '../../../core/theme/typography.dart';
 import '../../../core/time/clock.dart';
 import '../../../core/ui/pressable.dart';
 import '../../../core/ui/surfaces.dart';
+import '../../legal/presentation/legal_screens.dart';
 import '../../search/presentation/search_screen.dart';
 import '../../settings/presentation/settings_screen.dart';
 import 'chat_providers.dart';
@@ -44,6 +46,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   Future<void> _startChat({String? text}) async {
+    // Store policy: the user must know this is an AI before relying on it.
+    if (!ref.read(appSettingsProvider).aiNoticeSeen) {
+      await AiNoticeSheet.show(context);
+      if (!mounted) return;
+    }
+
     final chat = await startNewChat(ref);
     if (!mounted) return;
     setState(() => _activeChatId = chat.id);

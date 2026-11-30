@@ -151,6 +151,26 @@ class Prompts extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// Answers the user flagged as unacceptable. Kept on device so the list can be
+/// reviewed and exported; nothing leaves the phone without the user's action.
+@DataClassName('ReportRow')
+class Reports extends Table {
+  TextColumn get id => text()();
+  TextColumn get chatId => text()();
+  TextColumn get messageId => text()();
+  TextColumn get reason => text()();
+  TextColumn get note => text().withDefault(const Constant(''))();
+  TextColumn get modelId => text().nullable()();
+  TextColumn get providerId => text().nullable()();
+
+  /// A redacted excerpt, never the whole conversation.
+  TextColumn get excerpt => text().withDefault(const Constant(''))();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 /// Flexible key/value store for typed app preferences.
 @DataClassName('SettingRow')
 class Settings extends Table {

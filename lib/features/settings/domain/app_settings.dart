@@ -54,6 +54,7 @@ class AppSettings {
     this.defaultProviderId,
     this.defaultModelId,
     this.onboardingCompleted = false,
+    this.aiNoticeSeen = false,
     this.recentSearches = const [],
   });
 
@@ -74,6 +75,9 @@ class AppSettings {
   final String? defaultProviderId;
   final String? defaultModelId;
   final bool onboardingCompleted;
+
+  /// True once the user has seen the AI disclaimer.
+  final bool aiNoticeSeen;
   final List<String> recentSearches;
 
   Locale get locale => Locale(languageCode);
@@ -94,6 +98,7 @@ class AppSettings {
     String? defaultProviderId,
     String? defaultModelId,
     bool? onboardingCompleted,
+    bool? aiNoticeSeen,
     List<String>? recentSearches,
     bool clearDefaultModel = false,
   }) {
@@ -115,6 +120,7 @@ class AppSettings {
           ? null
           : (defaultModelId ?? this.defaultModelId),
       onboardingCompleted: onboardingCompleted ?? this.onboardingCompleted,
+      aiNoticeSeen: aiNoticeSeen ?? this.aiNoticeSeen,
       recentSearches: recentSearches ?? this.recentSearches,
     );
   }
@@ -135,6 +141,7 @@ class AppSettings {
     'defaultProviderId': ?defaultProviderId,
     'defaultModelId': ?defaultModelId,
     'onboarding': onboardingCompleted.toString(),
+    'aiNoticeSeen': aiNoticeSeen.toString(),
     'recentSearches': recentSearches.join('\u0001'),
   };
 
@@ -161,6 +168,7 @@ class AppSettings {
       defaultProviderId: map['defaultProviderId'],
       defaultModelId: map['defaultModelId'],
       onboardingCompleted: map['onboarding'] == 'true',
+      aiNoticeSeen: map['aiNoticeSeen'] == 'true',
       recentSearches: (map['recentSearches'] ?? '')
           .split('\u0001')
           .where((s) => s.trim().isNotEmpty)
