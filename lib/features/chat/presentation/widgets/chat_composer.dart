@@ -202,10 +202,10 @@ class ChatComposerState extends ConsumerState<ChatComposer> {
                         ),
                       ],
                       const SizedBox(width: 6),
-                      const Expanded(
+                      Expanded(
                         child: Align(
                           alignment: Alignment.centerLeft,
-                          child: _ModelChip(),
+                          child: _ModelChip(chatId: widget.chatId),
                         ),
                       ),
                       if (_hasText && !widget.isStreaming)
@@ -330,12 +330,31 @@ class _ComposerIconButton extends StatelessWidget {
 }
 
 class _ModelChip extends ConsumerWidget {
-  const _ModelChip();
+  const _ModelChip({this.chatId});
+
+  /// When set, the chip reflects the conversation's pinned model so the label
+  /// never disagrees with the header or with what the next send will use.
+  final String? chatId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final p = context.palette;
-    final active = ref.watch(activeModelProvider);
+    final chat = chatId == null
+        ? null
+        : ref.watch(chatProvider(chatId!)).value;
+    final pinned = (chat != null &&
+            chat.modelId.isNotEmpty &&
+            chat.providerId.isNotEmpty)
+        ? ref
+              .watch(availableModelsProvider)
+              .where(
+                (m) =>
+                    m.providerId == chat.providerId &&
+                    m.modelId == chat.modelId,
+              )
+              .firstOrNull
+        : null;
+    final active = pinned ?? ref.watch(activeModelProvider);
     final providers = ref.watch(providersProvider).value ?? const [];
     final keys = ref.watch(providerKeysProvider.notifier);
     final noKey =
@@ -367,8 +386,9 @@ class _ModelChip extends ConsumerWidget {
           children: [
             Icon(icon, size: 14, color: p.inkSecondary),
             const SizedBox(width: 6),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 196),
+            // Flexible, not a fixed max: a long model id must shrink rather
+            // than overflow the pill by a fraction of a pixel.
+            Flexible(
               child: Text(
                 label,
                 maxLines: 1,

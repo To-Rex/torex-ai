@@ -189,6 +189,9 @@ saqlanadi va `torex.amaki@icloud.com` manziliga yuboriladi.
 | [docs/DESIGN.md](docs/DESIGN.md) | Rang, tipografiya, komponentlar, a11y |
 | [docs/SECURITY.md](docs/SECURITY.md) | Kalitlar, tarmoq, ma’lumotlar himoyasi |
 | [docs/QA_CHECKLIST.md](docs/QA_CHECKLIST.md) | Qo‘lda tekshirish ro‘yxati |
+| [docs/RELEASE.md](docs/RELEASE.md) | Do‘konga chiqarish: imzo, aktivlar, formalar |
+| [docs/STORE_LISTING.md](docs/STORE_LISTING.md) | Do‘kon matnlari (tayyor) |
+| [docs/PRIVACY.md](docs/PRIVACY.md) | Maxfiylik siyosati (ommaviy) |
 | [CHANGELOG.md](CHANGELOG.md) | Versiya tarixi |
 
 ## Ishga tushirish

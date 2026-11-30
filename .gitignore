@@ -25,6 +25,9 @@ android/app/build/
 android/.cxx/
 *.jks
 *.keystore
+android/keystore/
+android/key.properties
+*.p12
 
 # Golden diffs produced by failing tests
 **/failures/
@@ -39,3 +42,6 @@ assets/demo_keys.json
 
 # Test artefacts
 coverage/
+
+# Store screenshots are regenerated from code: flutter test test/store_screenshots_test.dart
+store/

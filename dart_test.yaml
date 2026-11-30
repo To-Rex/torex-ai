@@ -6,3 +6,7 @@
 tags:
   golden:
     skip: false
+  store:
+    # Marketing screenshots at exact store pixel sizes. Rendered on demand:
+    #   flutter test test/store_screenshots_test.dart --update-goldens
+    skip: false

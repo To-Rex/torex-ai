@@ -1,6 +1,9 @@
 import 'dart:io';
+import 'dart:ui' show ImageByteFormat;
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Loads the bundled variable fonts into the test environment so golden
@@ -71,4 +74,28 @@ void usePhoneSurface(WidgetTester tester) {
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
+}
+
+/// Renders [finder] to a PNG at an explicit path.
+///
+/// `matchesGoldenFile` resolves relative paths against `test/`, which is fine
+/// for design references but wrong for store assets that must land in a known
+/// folder at an exact pixel size.
+Future<void> capturePng(WidgetTester tester, String path) async {
+  final boundary = tester.renderObject<RenderRepaintBoundary>(
+    find.byType(RepaintBoundary).first,
+  );
+  final ratio = tester.view.devicePixelRatio;
+
+  // `toImage` needs the real event loop: inside flutter_test's fake-async zone
+  // the rasteriser never completes and the test hangs. `runAsync` steps out of
+  // the fake clock for exactly this call.
+  await tester.runAsync(() async {
+    final image = await boundary.toImage(pixelRatio: ratio);
+    final bytes = await image.toByteData(format: ImageByteFormat.png);
+    final file = File(path);
+    file.parent.createSync(recursive: true);
+    file.writeAsBytesSync(bytes!.buffer.asUint8List());
+    image.dispose();
+  });
 }
