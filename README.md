@@ -175,7 +175,7 @@ Talablar: Flutter 3.35+, Dart 3.9+, Xcode 16+ / Android SDK 23+.
 
 ```bash
 flutter test                                       # 101 test
-flutter test test/screenshots_test.dart --update-goldens
+flutter test --tags golden --update-goldens
 flutter test tool/generate_icons_test.dart         # launcher ikonkalari
 flutter test tool/generate_launch_image_test.dart  # splash tasviri
 ```
@@ -189,6 +189,8 @@ Qamrov:
 - **integration** — to‘liq send → stream → persist oqimi, stop, regenerate,
   edit-and-resend, kalit yo‘qligi, til/mavzu almashinuvi
 - **widget/golden** — har bir asosiy ekran uch mavzuda va uch tilda
+  (`golden` tegi bilan belgilangan; CI'da emas, UI o‘zgarishidan keyin qo‘lda
+  `flutter test --tags golden --update-goldens` orqali yangilanadi)
 - **localization** — uchala ARB kalit/placeholder/ICU izchilligi
 
 ---

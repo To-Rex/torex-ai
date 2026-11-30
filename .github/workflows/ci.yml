@@ -54,36 +54,6 @@ jobs:
         # macOS; this image runs everything else.
         run: flutter test --exclude-tags golden --reporter expanded
 
-  golden:
-    name: Golden screenshots
-    runs-on: macos-latest
-    timeout-minutes: 30
-    needs: analyze-and-test
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: '3.47.7'
-          channel: stable
-          cache: true
-
-      - run: flutter pub get
-      - run: dart run build_runner build
-      - run: flutter gen-l10n
-
-      - name: Verify design references
-        run: flutter test --tags golden
-
-      - name: Upload diffs on failure
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: golden-failures
-          path: '**/failures/**'
-          if-no-files-found: ignore
-
   android-build:
     name: Android debug build
     runs-on: ubuntu-latest

@@ -1,6 +1,8 @@
+# Golden screenshots are a local design reference. Pixels depend on the host
+# font rasterizer (Apple Silicon vs x64 vs Linux differ slightly), so they are
+# never a CI gate. Run them by hand after UI work:
+#
+#   flutter test --tags golden --update-goldens
 tags:
   golden:
-    # Golden screenshots are rendered by the host's font engine, so pixels
-    # differ between macOS and Linux. They run locally and on a macOS runner,
-    # never on the Linux CI image.
     skip: false
