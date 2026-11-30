@@ -125,6 +125,8 @@ void main() {
       reason: ReportReason.harmful,
       answer: 'Bu javob xavfli maslahat berdi.',
       note: 'tekshirib ko‘ring',
+      // Pinned so the date in the tile never drifts between runs.
+      createdAt: frozenNow,
     );
 
     await tester.pumpWidget(host(harness, const ReportsScreen()));

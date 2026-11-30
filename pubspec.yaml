@@ -61,8 +61,9 @@ flutter:
 
   assets:
     - assets/fonts/
-    # Optional at build time; see tool/prepare_demo_key.sh
-    - assets/demo_keys.json
+    # The demo key is optional and git-ignored. Declaring the folder keeps a
+    # clean checkout building while tool/prepare_demo_key.sh can add the file.
+    - assets/
 
   fonts:
     - family: Inter
