@@ -1,5 +1,10 @@
 # Torex AI
 
+[![CI](https://github.com/To-Rex/torex-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/To-Rex/torex-ai/actions/workflows/ci.yml)
+[![Flutter](https://img.shields.io/badge/Flutter-3.47-02569B?logo=flutter&logoColor=white)](https://flutter.dev)
+[![Platform](https://img.shields.io/badge/platform-iOS%20%7C%20Android-lightgrey)]()
+[![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
 > Ko‘p provayderli, local-first AI ish maydoni — iOS va Android uchun Flutter’da.
 
 Torex AI — bu bir joyda OpenAI, Claude, Gemini, DeepSeek, Grok va o‘zingizning
@@ -152,6 +157,8 @@ Qo‘llab-quvvatlanadigan dialektlar:
 ## Ishga tushirish
 
 ```bash
+git clone https://github.com/To-Rex/torex-ai.git
+cd torex-ai
 flutter pub get
 dart run build_runner build          # Drift kodini generatsiya qilish
 flutter gen-l10n                     # Tarjimalarni generatsiya qilish
