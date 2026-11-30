@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-
 import '../localization/l10n_ext.dart';
 import '../theme/dimensions.dart';
 import '../theme/palette.dart';

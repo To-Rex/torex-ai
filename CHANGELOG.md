@@ -3,6 +3,45 @@
 All notable changes to Torex AI are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.3.0] — 2026-11-30
+
+### Added
+- **File attachments.** Images, PDFs, code and text files can be attached to a
+  prompt (up to five per message, 20 MB each). Bytes are copied into the app's
+  storage, text is extracted for any model and images are sent as vision parts.
+  Draft files are pruned on the next launch so nothing leaks onto disk.
+- **Vision support.** OpenAI-compatible providers receive `image_url` content
+  parts, Anthropic receives base64 image blocks and Gemini receives
+  `inline_data` parts. Text-only requests are byte-for-byte unchanged.
+- **Prompt library.** Ten built-in templates (code review, refactor, unit tests,
+  bug hunt, summarize, translate, email, comparison, Uzbek writing and more),
+  plus create, edit, delete and usage-ranked ordering. Reachable from the
+  composer and from Settings.
+- **Answer variants.** Any answer can generate additional alternatives; the
+  timeline shows one at a time with a "2 / 3" counter and a tap to cycle.
+  Alternatives are stored, never overwritten.
+- **Archive screen.** Archived conversations finally have a home, with restore.
+- **Statistics.** Chats, messages, tokens, reasoning tokens, projects, folders,
+  prompts, attachments, database size and the first-chat date.
+- **Per-chat model.** A conversation can pin its own provider and model without
+  changing the global selection.
+- **Workspace import and full backup.** JSON import restores exported chats
+  (duplicating ids instead of overwriting), and a zip snapshot carries the
+  database, attachments, prompts and settings for a byte-faithful restore.
+- **Voice input** in the composer via the platform speech recogniser.
+- **LaTeX** rendering for `$inline$` and `$$block$$` formulas.
+
+### Changed
+- Startup now loads settings first and seeds providers, prompts and attachment
+  cleanup concurrently, so the first frame appears sooner.
+- Android `compileSdk` 37 and `minSdk` 24 for the new plugins.
+- iOS photo, microphone and speech-recognition usage strings added.
+
+### Fixed
+- `ChatMessage.toJson` had a dangling `else` that emitted `content: null` for
+  image messages instead of content parts.
+- Golden screenshots are deterministic again: the clock is injected and frozen.
+
 ## [1.2.0] — 2026-11-30
 
 ### Changed

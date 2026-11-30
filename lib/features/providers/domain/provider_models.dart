@@ -1,5 +1,4 @@
 import 'dart:convert';
-
 import '../../../core/errors/failure.dart';
 import 'provider_contract.dart';
 

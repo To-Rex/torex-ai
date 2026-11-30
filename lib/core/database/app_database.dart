@@ -1,14 +1,21 @@
 import 'dart:async';
-
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
-
 import 'tables.dart';
 
 part 'app_database.g.dart';
 
 @DriftDatabase(
-  tables: [Providers, Projects, Folders, Chats, Messages, Settings],
+  tables: [
+    Providers,
+    Projects,
+    Folders,
+    Chats,
+    Messages,
+    Attachments,
+    Prompts,
+    Settings,
+  ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_open());
@@ -17,7 +24,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.withExecutor(super.executor);
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -34,6 +41,14 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(messages, messages.reasoningContent);
         await m.addColumn(messages, messages.reasoningTokens);
         await m.addColumn(providers, providers.reasoningEffort);
+      }
+      if (from < 3) {
+        // Attachments, prompt library and alternative answers.
+        await m.addColumn(messages, messages.variantGroupId);
+        await m.addColumn(messages, messages.variantActive);
+        await m.addColumn(messages, messages.variantIndex);
+        await m.createTable(attachments);
+        await m.createTable(prompts);
       }
       await _createIndexes();
     },
@@ -57,6 +72,12 @@ class AppDatabase extends _$AppDatabase {
     );
     await customStatement(
       'CREATE INDEX IF NOT EXISTS idx_messages_content ON messages(content)',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_attachments_chat ON attachments(chat_id, sort_order)',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_attachments_message ON attachments(message_id)',
     );
   }
 
@@ -272,6 +293,56 @@ class AppDatabase extends _$AppDatabase {
     return (delete(messages)..where((m) => m.id.equals(id))).go();
   }
 
+  /// Opens a gap in the ordering so a variant can be inserted inline.
+  Future<void> shiftSortIndexesFrom(
+    String chatId,
+    int sortIndex, {
+    int by = 1,
+  }) async {
+    await customUpdate(
+      'UPDATE messages SET sort_index = sort_index + ? '
+      'WHERE chat_id = ? AND sort_index >= ?',
+      variables: [
+        Variable.withInt(by),
+        Variable.withString(chatId),
+        Variable.withInt(sortIndex),
+      ],
+      updates: {messages},
+    );
+  }
+
+  Future<void> setVariantState(
+    String id, {
+    required String groupId,
+    required bool active,
+    required int index,
+  }) {
+    return (update(messages)..where((m) => m.id.equals(id))).write(
+      MessagesCompanion(
+        variantGroupId: Value(groupId),
+        variantActive: Value(active),
+        variantIndex: Value(index),
+        updatedAt: Value(DateTime.now()),
+      ),
+    );
+  }
+
+  Future<void> setVariantActive(String id, bool active) {
+    return (update(messages)..where((m) => m.id.equals(id)))
+        .write(MessagesCompanion(variantActive: Value(active)));
+  }
+
+  /// The anchor plus every alternative that references it.
+  Future<List<MessageRow>> messagesInVariantGroup(
+    String chatId,
+    String anchorId,
+  ) async {
+    final all = await getMessages(chatId);
+    return all
+        .where((m) => m.id == anchorId || m.variantGroupId == anchorId)
+        .toList();
+  }
+
   Future<void> deleteMessagesFrom(String chatId, int sortIndex) {
     return (delete(messages)..where(
           (m) => m.chatId.equals(chatId) & m.sortIndex.isBiggerOrEqualValue(sortIndex),
@@ -314,6 +385,92 @@ class AppDatabase extends _$AppDatabase {
           ])
           ..limit(limit))
         .get();
+  }
+
+  // ---------------------------------------------------------------------
+  // Attachments
+  // ---------------------------------------------------------------------
+
+  Future<void> insertAttachment(AttachmentsCompanion row) {
+    return into(attachments).insertOnConflictUpdate(row);
+  }
+
+  Future<List<AttachmentRow>> attachmentsForChat(String chatId) {
+    return (select(attachments)
+          ..where((a) => a.chatId.equals(chatId))
+          ..orderBy([(a) => OrderingTerm(expression: a.sortOrder)]))
+        .get();
+  }
+
+  Future<List<AttachmentRow>> attachmentsForMessage(String messageId) {
+    return (select(attachments)
+          ..where((a) => a.messageId.equals(messageId))
+          ..orderBy([(a) => OrderingTerm(expression: a.sortOrder)]))
+        .get();
+  }
+
+  Stream<List<AttachmentRow>> watchAttachmentsForMessage(String messageId) {
+    return (select(attachments)
+          ..where((a) => a.messageId.equals(messageId))
+          ..orderBy([(a) => OrderingTerm(expression: a.sortOrder)]))
+        .watch();
+  }
+
+  Future<int> nextAttachmentOrder(String chatId) async {
+    final max = attachments.sortOrder.max();
+    final row = await (selectOnly(attachments)
+          ..addColumns([max])
+          ..where(attachments.chatId.equals(chatId)))
+        .getSingle();
+    return (row.read(max) ?? -1) + 1;
+  }
+
+  Future<void> linkAttachmentsToMessage(
+    List<String> ids,
+    String messageId,
+  ) async {
+    if (ids.isEmpty) return;
+    await (update(attachments)..where((a) => a.id.isIn(ids)))
+        .write(AttachmentsCompanion(messageId: Value(messageId)));
+  }
+
+  Future<void> deleteAttachment(String id) {
+    return (delete(attachments)..where((a) => a.id.equals(id))).go();
+  }
+
+  Future<void> pruneOrphanAttachments() {
+    // Attachments that were picked but never sent are useless after a restart.
+    return (delete(attachments)..where((a) => a.messageId.isNull())).go();
+  }
+
+  // ---------------------------------------------------------------------
+  // Prompt library
+  // ---------------------------------------------------------------------
+
+  Stream<List<PromptRow>> watchPrompts() {
+    return (select(prompts)..orderBy([
+          (p) => OrderingTerm(expression: p.useCount, mode: OrderingMode.desc),
+          (p) => OrderingTerm(expression: p.updatedAt, mode: OrderingMode.desc),
+        ]))
+        .watch();
+  }
+
+  Future<List<PromptRow>> getPrompts() => select(prompts).get();
+
+  Future<void> upsertPrompt(PromptsCompanion row) {
+    return into(prompts).insertOnConflictUpdate(row);
+  }
+
+  Future<void> deletePrompt(String id) {
+    return (delete(prompts)..where((p) => p.id.equals(id))).go();
+  }
+
+  Future<void> bumpPromptUse(String id) async {
+    await customUpdate(
+      'UPDATE prompts SET use_count = use_count + 1 WHERE id = ?',
+      variables: [Variable.withString(id)],
+      updates: {prompts},
+    );
   }
 
   // ---------------------------------------------------------------------

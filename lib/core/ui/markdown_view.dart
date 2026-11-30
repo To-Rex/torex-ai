@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
+import 'package:flutter_math_fork/flutter_math.dart';
 import 'package:markdown/markdown.dart' as md;
 import 'package:url_launcher/url_launcher.dart';
-
 import '../localization/l10n_ext.dart';
 import '../theme/dimensions.dart';
 import '../theme/palette.dart';
@@ -34,7 +34,11 @@ class MarkdownView extends StatelessWidget {
       extensionSet: md.ExtensionSet.gitHubFlavored,
       builders: {
         'pre': _CodeBlockBuilder(palette: p),
+        'math': _MathBlockBuilder(palette: p),
+        'math-inline': _InlineMathBuilder(palette: p),
       },
+      blockSyntaxes: const [_BlockMathSyntax()],
+      inlineSyntaxes: [_InlineMathSyntax()],
       onTapLink: (text, href, title) async {
         if (href == null) return;
         final uri = Uri.tryParse(href);
@@ -101,6 +105,127 @@ class MarkdownView extends StatelessWidget {
         textAlign: WrapAlignment.start,
       ),
     );
+  }
+}
+
+/// `$...$` inline formula.
+class _InlineMathSyntax extends md.InlineSyntax {
+  _InlineMathSyntax() : super(r'\$(?!\$)([^$\n]+?)\$(?!\$)');
+
+  @override
+  bool onMatch(md.InlineParser parser, Match match) {
+    final tex = match.group(1)?.trim() ?? '';
+    if (tex.isEmpty) return false;
+    parser.addNode(md.Element.text('math-inline', tex));
+    return true;
+  }
+}
+
+/// `$$...$$` fenced formula on its own line.
+class _BlockMathSyntax extends md.BlockSyntax {
+  const _BlockMathSyntax();
+
+  @override
+  RegExp get pattern => RegExp(r'^\$\$');
+
+  @override
+  md.Node? parse(md.BlockParser parser) {
+    final buffer = StringBuffer(parser.current.content.substring(2));
+    parser.advance();
+    while (!parser.isDone) {
+      final line = parser.current.content;
+      if (line.trimRight().endsWith('\$\$')) {
+        buffer.write('\n');
+        buffer.write(line.trimRight().substring(0, line.trimRight().length - 2));
+        parser.advance();
+        break;
+      }
+      buffer.write('\n');
+      buffer.write(line);
+      parser.advance();
+    }
+    return md.Element('math', [md.Text(buffer.toString().trim())]);
+  }
+}
+
+class _MathBlockBuilder extends MarkdownElementBuilder {
+  _MathBlockBuilder({required this.palette});
+
+  final Palette palette;
+
+  @override
+  bool isBlockElement() => true;
+
+  @override
+  Widget? visitElementAfterWithContext(
+    BuildContext context,
+    md.Element element,
+    TextStyle? preferredStyle,
+    TextStyle? parentStyle,
+  ) {
+    final tex = element.textContent.trim();
+    if (tex.isEmpty) return null;
+    return _MathFormula(tex: tex, palette: palette, block: true);
+  }
+}
+
+/// Inline formulas go through the inline builder on the same `math` tag.
+class _InlineMathBuilder extends MarkdownElementBuilder {
+  _InlineMathBuilder({required this.palette});
+
+  final Palette palette;
+
+  @override
+  Widget? visitElementAfterWithContext(
+    BuildContext context,
+    md.Element element,
+    TextStyle? preferredStyle,
+    TextStyle? parentStyle,
+  ) {
+    final tex = element.textContent.trim();
+    if (tex.isEmpty) return null;
+    return _MathFormula(tex: tex, palette: palette, block: false);
+  }
+}
+
+class _MathFormula extends StatelessWidget {
+  const _MathFormula({
+    required this.tex,
+    required this.palette,
+    required this.block,
+  });
+
+  final String tex;
+  final Palette palette;
+  final bool block;
+
+  @override
+  Widget build(BuildContext context) {
+    final formula = Math.tex(
+      tex,
+      mathStyle: block ? MathStyle.display : MathStyle.text,
+      textStyle: TextStyle(
+        fontSize: block ? 17 : 15.5,
+        color: palette.ink,
+      ),
+      onErrorFallback: (error) => Text(
+        tex,
+        style: TextStyle(
+          fontFamily: AppTypography.mono,
+          fontSize: 13,
+          color: palette.inkSecondary,
+        ),
+      ),
+    );
+    return block
+        ? Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: formula,
+            ),
+          )
+        : formula;
   }
 }
 

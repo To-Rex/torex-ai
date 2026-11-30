@@ -1,6 +1,11 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../../core/localization/l10n/app_localizations.dart';
@@ -11,12 +16,16 @@ import '../../../core/theme/palette.dart';
 import '../../../core/theme/typography.dart';
 import '../../../core/ui/app_sheet.dart';
 import '../../../core/ui/surfaces.dart';
+import '../../chat/presentation/archive_screen.dart';
 import '../../chat/presentation/chat_providers.dart';
 import '../../chat/presentation/widgets/model_picker.dart';
 import '../../projects/presentation/folders_screen.dart';
+import '../../prompts/presentation/prompt_library.dart';
 import '../../providers/presentation/providers_screen.dart';
+import '../data/workspace_transfer.dart';
 import '../domain/app_settings.dart';
 import 'appearance_sheet.dart';
+import 'stats_screen.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -148,6 +157,35 @@ class SettingsScreen extends ConsumerWidget {
             ],
           ),
           _SettingsGroup(
+            title: l10n.general,
+            children: [
+              _SettingsRow(
+                icon: Icons.auto_awesome_outlined,
+                label: l10n.promptLibrary,
+                value: l10n.promptLibraryHint,
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const PromptsScreen()),
+                ),
+              ),
+              _SettingsRow(
+                icon: Icons.inventory_2_outlined,
+                label: l10n.archiveTitle,
+                value: l10n.archiveHint,
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const ArchiveScreen()),
+                ),
+              ),
+              _SettingsRow(
+                icon: Icons.insights_rounded,
+                label: l10n.stats,
+                value: l10n.statsSubtitle,
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const StatsScreen()),
+                ),
+              ),
+            ],
+          ),
+          _SettingsGroup(
             title: l10n.settingsData,
             children: [
               _SettingsRow(
@@ -155,6 +193,25 @@ class SettingsScreen extends ConsumerWidget {
                 label: l10n.exportChats,
                 value: l10n.exportChatsSubtitle,
                 onTap: () => _export(context, ref),
+              ),
+              _SettingsRow(
+                icon: Icons.download_rounded,
+                label: l10n.importChats,
+                value: l10n.importChatsSubtitle,
+                onTap: () => _importJson(context, ref),
+              ),
+              _SettingsRow(
+                icon: Icons.archive_outlined,
+                label: l10n.backupZip,
+                value: l10n.backupZipSubtitle,
+                onTap: () => _backupZip(context, ref),
+              ),
+              _SettingsRow(
+                icon: Icons.settings_backup_restore_rounded,
+                label: l10n.restoreZip,
+                value: l10n.restoreZip,
+                destructive: true,
+                onTap: () => _restoreZip(context, ref),
               ),
               _SettingsRow(
                 icon: Icons.delete_sweep_outlined,
@@ -322,6 +379,93 @@ class SettingsScreen extends ConsumerWidget {
       );
     } on Object {
       if (context.mounted) context.showNotice(l10n.copied);
+    }
+  }
+
+  Future<void> _importJson(BuildContext context, WidgetRef ref) async {
+    final l10n = context.l10n;
+    try {
+      final picked = await FilePicker.pickFile();
+      if (picked == null) return;
+      final raw = utf8.decode(await picked.readAsBytes());
+      if (!context.mounted) return;
+
+      final result = await WorkspaceTransfer(
+        ref.read(databaseProvider),
+      ).importJson(raw);
+      if (!context.mounted) return;
+      if (result.isEmpty) {
+        context.showNotice(l10n.importEmpty);
+      } else {
+        context.showNotice(l10n.importDone(result.chats));
+      }
+    } on ImportFailure {
+      if (context.mounted) {
+        context.showNotice(l10n.importInvalid, isError: true);
+      }
+    } on Object {
+      if (context.mounted) {
+        context.showNotice(l10n.importFailed, isError: true);
+      }
+    }
+  }
+
+  Future<void> _backupZip(BuildContext context, WidgetRef ref) async {
+    final l10n = context.l10n;
+    try {
+      final bytes = await WorkspaceTransfer(
+        ref.read(databaseProvider),
+      ).exportZip();
+      if (!context.mounted) return;
+      if (bytes == null) {
+        context.showNotice(l10n.exportEmpty);
+        return;
+      }
+      final dir = await getApplicationDocumentsDirectory();
+      final stamp = DateTime.now()
+          .toIso8601String()
+          .replaceAll(':', '-')
+          .split('.')
+          .first;
+      final file = File('${dir.path}/torex-backup-$stamp.zip');
+      await file.writeAsBytes(bytes, flush: true);
+      if (!context.mounted) return;
+      context.showNotice(l10n.backupDone);
+      final saved = XFile(file.path);
+      await SharePlus.instance.share(
+        ShareParams(files: [saved], subject: 'Torex AI backup'),
+      );
+    } on Object {
+      if (context.mounted) {
+        context.showNotice(l10n.importFailed, isError: true);
+      }
+    }
+  }
+
+  Future<void> _restoreZip(BuildContext context, WidgetRef ref) async {
+    final l10n = context.l10n;
+    final ok = await confirmAction(
+      context,
+      title: l10n.restoreZip,
+      message: l10n.restoreZip,
+      confirmLabel: l10n.restore,
+      cancelLabel: l10n.cancel,
+    );
+    if (!ok) return;
+    if (!context.mounted) return;
+    try {
+      final picked = await FilePicker.pickFile();
+      if (picked == null) return;
+      final bytes = await picked.readAsBytes();
+      await WorkspaceTransfer(
+        ref.read(databaseProvider),
+      ).importZip(bytes);
+      if (!context.mounted) return;
+      context.showNotice(l10n.restoreDone);
+    } on Object {
+      if (context.mounted) {
+        context.showNotice(l10n.importFailed, isError: true);
+      }
     }
   }
 

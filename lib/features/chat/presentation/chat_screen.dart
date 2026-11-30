@@ -1,8 +1,11 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:speech_to_text/speech_to_text.dart';
+
 import '../../../core/localization/l10n/app_localizations.dart';
 import '../../../core/localization/l10n_ext.dart';
 import '../../../core/providers/app_providers.dart';
@@ -11,11 +14,14 @@ import '../../../core/theme/palette.dart';
 import '../../../core/theme/typography.dart';
 import '../../../core/ui/app_sheet.dart';
 import '../../../core/ui/pressable.dart';
+import '../../attachments/presentation/attachment_picker.dart';
+import '../../prompts/presentation/prompt_library.dart';
 import '../domain/chat_models.dart';
 import 'chat_providers.dart';
 import 'widgets/chat_actions_sheet.dart';
 import 'widgets/chat_composer.dart';
 import 'widgets/message_bubble.dart';
+import 'widgets/model_picker.dart';
 
 class ChatScreen extends ConsumerStatefulWidget {
   const ChatScreen({
@@ -80,8 +86,71 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
   Future<void> _send(String text) async {
     final runtime = ref.read(chatRuntimeProvider(widget.chatId).notifier);
+    final draft = ref.read(draftAttachmentsProvider(widget.chatId));
     unawaited(HapticFeedback.lightImpact());
-    await runtime.send(text);
+    await runtime.send(text, attachments: draft);
+    if (draft.isNotEmpty) {
+      ref.read(draftAttachmentsProvider(widget.chatId).notifier).clear();
+    }
+  }
+
+  Future<void> _createVariant(ChatMessageEntity message) async {
+    final l10n = context.l10n;
+    final variantId = await ref
+        .read(chatRuntimeProvider(widget.chatId).notifier)
+        .generateVariant(message.id);
+    if (!mounted) return;
+    if (variantId == null) {
+      context.showNotice(l10n.variantFailed, isError: true);
+      return;
+    }
+    context.showNotice(l10n.variantNew);
+  }
+
+  /// Moves to the next stored alternative of the same prompt.
+  Future<void> _cycleVariant(ChatMessageEntity message) async {
+    final all = ref.read(messagesProvider(widget.chatId)).value ?? const [];
+    final family = all
+        .where(
+          (m) =>
+              m.id == message.variantGroupId ||
+              m.variantGroupId == message.variantGroupId,
+        )
+        .toList()
+      ..sort((a, b) => a.variantIndex.compareTo(b.variantIndex));
+    if (family.length < 2) return;
+
+    final current = family.indexWhere((m) => m.id == message.id);
+    final next = family[(current + 1) % family.length];
+    await ref
+        .read(chatRuntimeProvider(widget.chatId).notifier)
+        .selectVariant(next.id);
+  }
+
+  Future<void> _prompts() async {
+    final prompt = await PromptLibrarySheet.show(context);
+    if (prompt == null || !mounted) return;
+    _composerKey.currentState?.setText(prompt.body);
+  }
+
+  Future<void> _attach() async {
+    await AttachmentPickerSheet.show(context, chatId: widget.chatId);
+  }
+
+  Future<void> _voice() async {
+    final l10n = context.l10n;
+    final speech = SpeechToText();
+    if (!await speech.initialize(onError: (_) {})) {
+      if (mounted) context.showNotice(l10n.voiceUnavailable, isError: true);
+      return;
+    }
+    await speech.listen(
+      onResult: (result) {
+        if (result.finalResult) return;
+        _composerKey.currentState?.setText(result.recognizedWords);
+      },
+      listenOptions: SpeechListenOptions(partialResults: true),
+    );
   }
 
   @override
@@ -125,7 +194,19 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       },
     );
     final chat = chatAsync.value;
-    final messages = messagesAsync.value ?? const <ChatMessageEntity>[];
+    final allMessages = messagesAsync.value ?? const <ChatMessageEntity>[];
+    // Only the active alternative of an answer is rendered; the rest stay
+    // available through the variant switcher.
+    final messages = allMessages.where((m) => m.variantActive).toList();
+
+    /// Number of stored alternatives behind an active message.
+    int variantTotalOf(ChatMessageEntity message) {
+      final group = message.variantGroupId;
+      if (group == null) return 1;
+      return allMessages
+          .where((m) => m.id == group || m.variantGroupId == group)
+          .length;
+    }
 
     if (messages.length != _lastCount) {
       _lastCount = messages.length;
@@ -175,7 +256,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                         final message = messages[index];
                         final isLast = index == messages.length - 1;
                         return MessageBubble(
-                          message: message,
+                          message: message.copyWith(
+                            variantTotal: variantTotalOf(message),
+                          ),
                           isLast: isLast,
                           showTimestamp: settings.showTimestamps,
                           onRegenerate: message.isAssistant && isLast
@@ -194,6 +277,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                                     )
                                     .retry()
                               : null,
+                          onNewVariant: () => _createVariant(message),
+                          onNextVariant: message.variantGroupId == null
+                              ? null
+                              : () => _cycleVariant(message),
                           onEdit: message.isUser
                               ? () => _editMessage(message)
                               : null,
@@ -247,14 +334,21 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                           .read(chatRuntimeProvider(widget.chatId).notifier)
                           .clearFailure(),
                     ),
-                  ChatComposer(
-                    key: _composerKey,
-                    onSend: _send,
-                    onStop: () => ref
-                        .read(chatRuntimeProvider(widget.chatId).notifier)
-                        .stop(),
-                    isStreaming: runtime.isSending,
-                    compact: true,
+                  _ComposerWithDrafts(
+                    chatId: widget.chatId,
+                    composer: ChatComposer(
+                      key: _composerKey,
+                      chatId: widget.chatId,
+                      onSend: _send,
+                      onAttach: _attach,
+                      onVoice: _voice,
+                      onPrompts: _prompts,
+                      onStop: () => ref
+                          .read(chatRuntimeProvider(widget.chatId).notifier)
+                          .stop(),
+                      isStreaming: runtime.isSending,
+                      compact: true,
+                    ),
                   ),
                 ],
               ),
@@ -704,6 +798,33 @@ class _ChatDetailsSheetState extends ConsumerState<_ChatDetailsSheet> {
                   label: l10n.contextInfo,
                   value: l10n.messageCount(messageCount),
                 ),
+                const SizedBox(height: 10),
+                Text(
+                  l10n.chatModelHint,
+                  style: TextStyle(fontSize: 11.5, color: p.inkTertiary),
+                ),
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    await ModelPickerSheet.show(context);
+                    if (context.mounted) {
+                      final active = ref.read(activeModelProvider);
+                      if (active != null) {
+                        await ref.read(chatRepositoryProvider).updateMeta(
+                          widget.chatId,
+                          providerId: active.providerId,
+                          modelId: active.modelId,
+                        );
+                      }
+                    }
+                  },
+                  icon: const Icon(Icons.memory_rounded, size: 17),
+                  label: Text(
+                    chat?.modelId.isNotEmpty == true
+                        ? chat!.modelId
+                        : l10n.chatModelInherit,
+                  ),
+                ),
                 const SizedBox(height: 14),
                 TextField(
                   controller: _title,
@@ -993,5 +1114,80 @@ class _ThreadFooter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return const SizedBox(height: 8);
+  }
+}
+
+/// Shows the files waiting to be sent above the composer.
+class _ComposerWithDrafts extends ConsumerWidget {
+  const _ComposerWithDrafts({required this.chatId, required this.composer});
+
+  final String chatId;
+  final Widget composer;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final draft = ref.watch(draftAttachmentsProvider(chatId));
+    final p = context.palette;
+    if (draft.isEmpty) return composer;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final file in draft)
+                Container(
+                  padding: const EdgeInsets.fromLTRB(8, 5, 4, 5),
+                  decoration: BoxDecoration(
+                    color: p.surfaceSunken,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: p.hairline),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        file.isImage
+                            ? Icons.image_outlined
+                            : Icons.description_outlined,
+                        size: 13,
+                        color: p.inkSecondary,
+                      ),
+                      const SizedBox(width: 5),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 120),
+                        child: Text(
+                          file.fileName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 11.5, color: p.ink),
+                        ),
+                      ),
+                      Pressable(
+                        onTap: () => ref
+                            .read(draftAttachmentsProvider(chatId).notifier)
+                            .remove(file),
+                        child: Padding(
+                          padding: const EdgeInsets.all(4),
+                          child: Icon(
+                            Icons.close_rounded,
+                            size: 13,
+                            color: p.inkTertiary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+        composer,
+      ],
+    );
   }
 }

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-
 import '../../../core/localization/l10n/app_localizations.dart';
 import '../../../core/localization/l10n_ext.dart';
 import '../../../core/providers/app_providers.dart';

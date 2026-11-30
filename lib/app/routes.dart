@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-
 import '../features/chat/presentation/home_screen.dart';
 import '../features/projects/presentation/projects_screen.dart';
 import '../features/search/presentation/search_screen.dart';

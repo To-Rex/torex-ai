@@ -28,6 +28,11 @@ API kalitlar esa Keychain / Keystore ichida shifrlanadi.
 | **Fikrlash (reasoning)** | Deploy kabi modellarning ichki fikrlash zanjiri alohida yig‘iladigan blokda, darajani tanlash (`none`…`max`) |
 | **Markdown** | Sarlavhalar, ro‘yxatlar, jadvallar, iqtiboslar, havolalar, sintaksis rangli kod bloklari, nusxalash |
 | **Suhbatlar** | Tarix, loyihalar, jildlar, qidiruv, qadash, arxivlash, ko‘chirish, nom o‘zgartirish |
+| **Fayllar** | Rasm, PDF, kod va matn biriktirish (5 tagacha), vision modellarga rasm, matn ajratib olish |
+| **Variantlar** | Har bir javobga qo‘shimcha variant yaratish va ular orasida almashish |
+| **Promptlar** | 10 tayyor shablon + o‘zingiznikini yaratish, tahrirlash, statistika |
+| **Zaxira** | JSON import/eksport va to‘liq zip snapshot (baza + fayllar + sozlamalar) |
+| **Formula** | LaTeX `$inline$` va `$$blok$$` ko‘rinishida |
 | **Maxfiylik** | Local-first (Drift/SQLite), kalitlar platforma keychain’ida, telemetriya yo‘q |
 | **Lokalizatsiya** | O‘zbekcha (standart), Русский, English — qayta ishga tushirmasdan almashadi |
 | **Mavzular** | Light, Dark, Night (OLED), System — silliq o‘tishlar, doimiy saqlash |
@@ -142,6 +147,15 @@ Qo‘llab-quvvatlanadigan dialektlar:
 - **Custom** — istalgan OpenAI-mos endpoint
 
 ---
+
+## Yangi imkoniyatlar (1.3)
+
+- **Fayl biriktirish** — rasm, PDF, kod, matn. Rasm vision modellarga ketadi,
+  matn har qanday modelga ajratib beriladi.
+- **Javob variantlari** — bitta savolga bir nechta javob, "2 / 3" hisoblagichi bilan.
+- **Promptlar kutubxonasi** — tayyor shablonlar, o‘z promptingizni saqlash.
+- **Arxiv va statistika** — arxivlangan suhbatlar va token statistikasi.
+- **To‘liq zaxira** — zip ichida baza, fayllar va sozlamalar.
 
 ## Hujjatlar
 

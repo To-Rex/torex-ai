@@ -1,8 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
-
 import 'package:http/http.dart' as http;
-
 import '../../../core/errors/failure.dart';
 import '../domain/provider_contract.dart';
 import '../domain/provider_models.dart';
@@ -293,12 +291,7 @@ class AnthropicClient extends BaseHttpProvider {
         .join('\n\n');
     final turns = r.messages
         .where((m) => m.role != ChatRole.system)
-        .map(
-          (m) => {
-            'role': m.role == ChatRole.assistant ? 'assistant' : 'user',
-            'content': m.content,
-          },
-        )
+        .map((m) => _anthropicTurn(m))
         .toList();
     return {
       'model': r.model,
@@ -326,6 +319,31 @@ class AnthropicClient extends BaseHttpProvider {
           c,
         ),
       );
+  }
+
+  /// Anthropic puts media in typed content blocks and accepts base64 sources.
+  Map<String, dynamic> _anthropicTurn(ChatMessage m) {
+    final role = m.role == ChatRole.assistant ? 'assistant' : 'user';
+    if (m.imageDataUrls.isEmpty) {
+      return {'role': role, 'content': m.content};
+    }
+    final blocks = <Map<String, dynamic>>[];
+    for (final url in m.imageDataUrls) {
+      final parsed = _splitDataUrl(url);
+      if (parsed == null) continue;
+      blocks.add({
+        'type': 'image',
+        'source': {
+          'type': 'base64',
+          'media_type': parsed.$1,
+          'data': parsed.$2,
+        },
+      });
+    }
+    if (m.content.isNotEmpty) {
+      blocks.add({'type': 'text', 'text': m.content});
+    }
+    return {'role': role, 'content': blocks};
   }
 
   @override
@@ -400,14 +418,7 @@ class GeminiClient extends BaseHttpProvider {
         .join('\n\n');
     final contents = r.messages
         .where((m) => m.role != ChatRole.system)
-        .map(
-          (m) => {
-            'role': m.role == ChatRole.assistant ? 'model' : 'user',
-            'parts': [
-              {'text': m.content},
-            ],
-          },
-        )
+        .map((m) => _geminiTurn(m))
         .toList();
     return {
       'contents': contents,
@@ -427,6 +438,20 @@ class GeminiClient extends BaseHttpProvider {
   @override
   Future<http.Request> buildPingRequest(ProviderConnection c) async =>
       http.Request('GET', buildUri(c, '/models'));
+
+  /// Gemini receives images as `inline_data` parts.
+  Map<String, dynamic> _geminiTurn(ChatMessage m) {
+    final parts = <Map<String, dynamic>>[];
+    for (final url in m.imageDataUrls) {
+      final parsed = _splitDataUrl(url);
+      if (parsed == null) continue;
+      parts.add({
+        'inline_data': {'mime_type': parsed.$1, 'data': parsed.$2},
+      });
+    }
+    if (m.content.isNotEmpty) parts.add({'text': m.content});
+    return {'role': m.role == ChatRole.assistant ? 'model' : 'user', 'parts': parts};
+  }
 
   @override
   StreamDelta? decodeEvent(Map<String, dynamic> json) {
@@ -498,6 +523,18 @@ String normalizeBase(String base) {
     value = value.substring(0, value.length - 1);
   }
   return value;
+}
+
+/// Splits `data:image/png;base64,AAAA` into its media type and payload.
+(String, String)? _splitDataUrl(String url) {
+  if (!url.startsWith('data:')) return null;
+  final comma = url.indexOf(',');
+  if (comma < 0) return null;
+  final meta = url.substring(5, comma);
+  final data = url.substring(comma + 1);
+  final mime = meta.split(';').first;
+  if (mime.isEmpty || data.isEmpty) return null;
+  return (mime, data);
 }
 
 /// Appends [path] to a provider base URL, tolerating a base that already ends

@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../features/attachments/data/attachment_repository.dart';
+import '../../features/prompts/data/prompt_repository.dart';
 import '../../features/providers/data/provider_repository.dart';
 import '../../features/providers/domain/provider_models.dart';
 import '../../features/settings/data/settings_repository.dart';
@@ -217,10 +219,23 @@ class DataExporter {
 /// Marks the app ready once settings and keys have been restored.
 final bootstrapProvider = FutureProvider<void>((ref) async {
   final providerRepo = ref.watch(providerRepositoryProvider);
-  await providerRepo.seedDefaults();
+  final db = ref.watch(databaseProvider);
+
+  // Settings decide the theme and language of the very first frame, so they
+  // must finish before anything is drawn.
+  await ref.read(appSettingsProvider.notifier).load();
+
+  // The rest is invisible to the first frame: run it concurrently and let the
+  // UI appear while it settles.
+  await Future.wait([
+    providerRepo.seedDefaults(),
+    PromptRepository(db).seedBuiltIns(),
+    // Files picked but never sent are useless after a restart.
+    AttachmentRepository(db).pruneOrphans(),
+  ]);
+
   final providers = await providerRepo.all();
   await ref
       .read(providerKeysProvider.notifier)
       .load(providers.map((p) => p.id));
-  await ref.read(appSettingsProvider.notifier).load();
 });

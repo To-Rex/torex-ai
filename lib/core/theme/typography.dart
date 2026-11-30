@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-
 import 'palette.dart';
 
 /// Typographic scale for Torex AI.

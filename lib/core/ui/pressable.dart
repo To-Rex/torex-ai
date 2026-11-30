@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-
 import '../theme/dimensions.dart';
 
 /// A pressable surface with a subtle scale + opacity response. Used for every

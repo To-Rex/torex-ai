@@ -47,6 +47,10 @@ class ChatMessageEntity {
     this.tokenCount,
     this.reasoningContent,
     this.reasoningTokens,
+    this.variantGroupId,
+    this.variantActive = true,
+    this.variantIndex = 0,
+    this.variantTotal = 1,
   });
 
   final String id;
@@ -65,6 +69,16 @@ class ChatMessageEntity {
   final String? reasoningContent;
   final int? reasoningTokens;
 
+  /// Alternatives of the same answer share [variantGroupId]. Only the one with
+  /// [variantActive] true is rendered; [variantIndex] is its position for the
+  /// "2 / 3" counter.
+  final String? variantGroupId;
+  final bool variantActive;
+  final int variantIndex;
+
+  /// How many alternatives exist for this answer.
+  final int variantTotal;
+
   bool get hasReasoning =>
       reasoningContent != null && reasoningContent!.trim().isNotEmpty;
 
@@ -80,6 +94,10 @@ class ChatMessageEntity {
     int? tokenCount,
     String? reasoningContent,
     int? reasoningTokens,
+    String? variantGroupId,
+    bool? variantActive,
+    int? variantIndex,
+    int? variantTotal,
   }) {
     return ChatMessageEntity(
       id: id,
@@ -95,6 +113,10 @@ class ChatMessageEntity {
       tokenCount: tokenCount ?? this.tokenCount,
       reasoningContent: reasoningContent ?? this.reasoningContent,
       reasoningTokens: reasoningTokens ?? this.reasoningTokens,
+      variantGroupId: variantGroupId ?? this.variantGroupId,
+      variantActive: variantActive ?? this.variantActive,
+      variantIndex: variantIndex ?? this.variantIndex,
+      variantTotal: variantTotal ?? this.variantTotal,
     );
   }
 
@@ -112,6 +134,9 @@ class ChatMessageEntity {
     tokenCount: row.tokenCount,
     reasoningContent: row.reasoningContent,
     reasoningTokens: row.reasoningTokens,
+    variantGroupId: row.variantGroupId,
+    variantActive: row.variantActive,
+    variantIndex: row.variantIndex,
   );
 
   ChatMessage toCompletionMessage() =>

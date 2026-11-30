@@ -31,17 +31,42 @@ class ChatMessage {
     required this.role,
     required this.content,
     this.name,
+    this.imageDataUrls = const [],
   });
 
   final ChatRole role;
   final String content;
   final String? name;
 
-  Map<String, dynamic> toJson() => {
-    'role': role.wire,
-    if (content.isNotEmpty) 'content': content,
-    if (name != null) 'name': name,
-  };
+  /// `data:image/...;base64,...` payloads sent alongside the text.
+  final List<String> imageDataUrls;
+
+  bool get hasImages => imageDataUrls.isNotEmpty;
+
+  /// OpenAI/Gemini "content parts" form. Collapses back to a plain string when
+  /// there are no images so text-only requests stay identical to before.
+  Object get contentPayload {
+    if (imageDataUrls.isEmpty) return content;
+    return [
+      if (content.isNotEmpty) {'type': 'text', 'text': content},
+      for (final url in imageDataUrls)
+        {
+          'type': 'image_url',
+          'image_url': {'url': url},
+        },
+    ];
+  }
+
+  Map<String, dynamic> toJson() {
+    final payload = <String, dynamic>{'role': role.wire};
+    if (imageDataUrls.isEmpty) {
+      if (content.isNotEmpty) payload['content'] = content;
+    } else {
+      payload['content'] = contentPayload;
+    }
+    if (name != null) payload['name'] = name;
+    return payload;
+  }
 }
 
 enum ChatRole {

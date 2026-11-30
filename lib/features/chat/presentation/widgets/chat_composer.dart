@@ -16,6 +16,11 @@ class ChatComposer extends ConsumerStatefulWidget {
   const ChatComposer({
     super.key,
     required this.onSend,
+    this.chatId,
+    this.onAttach,
+    this.onVoice,
+    this.onPrompts,
+    this.leading,
     this.onStop,
     this.isStreaming = false,
     this.initialText,
@@ -27,6 +32,13 @@ class ChatComposer extends ConsumerStatefulWidget {
   });
 
   final ValueChanged<String> onSend;
+
+  /// Needed to scope the attachment draft. When null, attaching is hidden.
+  final String? chatId;
+  final VoidCallback? onAttach;
+  final VoidCallback? onVoice;
+  final VoidCallback? onPrompts;
+  final Widget? leading;
   final VoidCallback? onStop;
   final bool isStreaming;
   final String? initialText;
@@ -168,9 +180,27 @@ class ChatComposerState extends ConsumerState<ChatComposer> {
                     children: [
                       _ComposerIconButton(
                         icon: Icons.add_rounded,
-                        tooltip: l10n.attach,
-                        onTap: () => context.showNotice(l10n.attachSoon),
+                        tooltip: widget.onAttach != null
+                            ? l10n.attach
+                            : l10n.attachSoon,
+                        onTap: widget.onAttach,
                       ),
+                      if (widget.onVoice != null) ...[
+                        const SizedBox(width: 2),
+                        _ComposerIconButton(
+                          icon: Icons.mic_none_rounded,
+                          tooltip: l10n.voiceInput,
+                          onTap: widget.onVoice,
+                        ),
+                      ],
+                      if (widget.onPrompts != null) ...[
+                        const SizedBox(width: 2),
+                        _ComposerIconButton(
+                          icon: Icons.auto_awesome_outlined,
+                          tooltip: l10n.promptLibrary,
+                          onTap: widget.onPrompts,
+                        ),
+                      ],
                       const SizedBox(width: 6),
                       const Expanded(
                         child: Align(
@@ -273,7 +303,7 @@ class _ComposerIconButton extends StatelessWidget {
 
   final IconData icon;
   final String tooltip;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {

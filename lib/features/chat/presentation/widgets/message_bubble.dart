@@ -22,6 +22,8 @@ class MessageBubble extends ConsumerWidget {
     this.onEdit,
     this.onRegenerate,
     this.onRetry,
+    this.onNextVariant,
+    this.onNewVariant,
   });
 
   final ChatMessageEntity message;
@@ -30,6 +32,8 @@ class MessageBubble extends ConsumerWidget {
   final VoidCallback? onEdit;
   final VoidCallback? onRegenerate;
   final VoidCallback? onRetry;
+  final VoidCallback? onNextVariant;
+  final VoidCallback? onNewVariant;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -143,6 +147,11 @@ class MessageBubble extends ConsumerWidget {
                 onRegenerate: onRegenerate,
                 timestamp: showTimestamp ? message.createdAt : null,
                 tokenCount: message.tokenCount,
+                variantIndex: message.variantIndex,
+                variantTotal: message.variantTotal,
+                hasVariants: message.variantGroupId != null,
+                onNextVariant: onNextVariant,
+                onNewVariant: isLast ? onNewVariant : null,
               ),
             ),
         ],
@@ -244,6 +253,11 @@ class _AssistantActions extends StatelessWidget {
     this.onRegenerate,
     this.timestamp,
     this.tokenCount,
+    this.variantIndex = 0,
+    this.variantTotal = 1,
+    this.hasVariants = false,
+    this.onNextVariant,
+    this.onNewVariant,
   });
 
   final String content;
@@ -251,6 +265,11 @@ class _AssistantActions extends StatelessWidget {
   final VoidCallback? onRegenerate;
   final DateTime? timestamp;
   final int? tokenCount;
+  final int variantIndex;
+  final int variantTotal;
+  final bool hasVariants;
+  final VoidCallback? onNextVariant;
+  final VoidCallback? onNewVariant;
 
   @override
   Widget build(BuildContext context) {
@@ -271,6 +290,57 @@ class _AssistantActions extends StatelessWidget {
             icon: Icons.refresh_rounded,
             tooltip: l10n.regenerateResponse,
             onTap: onRegenerate,
+          ),
+        if (onNewVariant != null)
+          _ActionIcon(
+            icon: Icons.call_split_rounded,
+            tooltip: l10n.variantGenerate,
+            onTap: onNewVariant,
+          ),
+        if (hasVariants)
+          Padding(
+            padding: const EdgeInsets.only(left: 2, right: 6),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Pressable(
+                  onTap: onNextVariant,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 3,
+                    ),
+                    child: Icon(
+                      Icons.chevron_left_rounded,
+                      size: 16,
+                      color: p.inkTertiary,
+                    ),
+                  ),
+                ),
+                Text(
+                  l10n.variantOf(variantIndex + 1, variantTotal),
+                  style: TextStyle(
+                    fontFamily: AppTypography.mono,
+                    fontSize: 10,
+                    color: p.inkTertiary,
+                  ),
+                ),
+                Pressable(
+                  onTap: onNextVariant,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 3,
+                    ),
+                    child: Icon(
+                      Icons.chevron_right_rounded,
+                      size: 16,
+                      color: p.inkTertiary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         const Spacer(),
         if (timestamp != null)

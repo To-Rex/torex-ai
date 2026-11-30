@@ -290,4 +290,85 @@ void main() {
       expect(ReasoningEffort.fromWire(null), isNull);
     });
   });
+
+  group('vision payloads', () {
+    test('text-only messages serialize exactly as before', () {
+      const message = ChatMessage(role: ChatRole.user, content: 'Salom');
+      expect(message.toJson(), {'role': 'user', 'content': 'Salom'});
+      expect(message.hasImages, isFalse);
+    });
+
+    test('images become content parts for OpenAI-compatible providers', () {
+      const message = ChatMessage(
+        role: ChatRole.user,
+        content: 'Nima bu?',
+        imageDataUrls: ['data:image/png;base64,QUJD'],
+      );
+      final json = message.toJson();
+      final content = json['content'] as List;
+      expect(content.first, {'type': 'text', 'text': 'Nima bu?'});
+      expect(content.last, {
+        'type': 'image_url',
+        'image_url': {'url': 'data:image/png;base64,QUJD'},
+      });
+    });
+
+    test('Anthropic turns use base64 image blocks', () {
+      final client = AnthropicClient();
+      final body = client.bodyFor(
+        const CompletionRequest(
+          model: 'claude-sonnet-4',
+          messages: [
+            ChatMessage(
+              role: ChatRole.user,
+              content: 'Izohla',
+              imageDataUrls: ['data:image/jpeg;base64,WFla'],
+            ),
+          ],
+        ),
+        const ProviderConnection(
+          id: 'a',
+          kind: 'anthropic',
+          baseUrl: 'https://api.anthropic.com/v1',
+          apiKey: 'k',
+        ),
+      ) as Map<String, dynamic>;
+
+      final turn = (body['messages'] as List).first as Map<String, dynamic>;
+      final blocks = turn['content'] as List;
+      final image = blocks.first as Map<String, dynamic>;
+      expect(image['type'], 'image');
+      expect((image['source'] as Map)['type'], 'base64');
+      expect((image['source'] as Map)['media_type'], 'image/jpeg');
+      expect((image['source'] as Map)['data'], 'WFla');
+    });
+
+    test('Gemini turns use inline_data parts', () {
+      final client = GeminiClient();
+      final body = client.bodyFor(
+        const CompletionRequest(
+          model: 'gemini-2.5-flash',
+          messages: [
+            ChatMessage(
+              role: ChatRole.user,
+              content: 'Izohla',
+              imageDataUrls: ['data:image/png;base64,QUJD'],
+            ),
+          ],
+        ),
+        const ProviderConnection(
+          id: 'g',
+          kind: 'gemini',
+          baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+          apiKey: 'k',
+        ),
+      ) as Map<String, dynamic>;
+
+      final turn = (body['contents'] as List).first as Map<String, dynamic>;
+      final parts = turn['parts'] as List;
+      final inline = parts.first as Map<String, dynamic>;
+      expect((inline['inline_data'] as Map)['mime_type'], 'image/png');
+      expect((inline['inline_data'] as Map)['data'], 'QUJD');
+    });
+  });
 }

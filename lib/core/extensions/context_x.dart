@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-
 import '../theme/palette.dart';
 
 /// Builds a localized, palette-aware failure string. Kept as a pure function

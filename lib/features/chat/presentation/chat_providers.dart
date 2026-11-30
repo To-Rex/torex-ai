@@ -1,11 +1,12 @@
 import 'dart:async';
-
+import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
-
 import '../../../core/errors/failure.dart';
 import '../../../core/providers/app_providers.dart';
 import '../../../core/utils/text_utils.dart';
+import '../../attachments/data/attachment_repository.dart';
+import '../../attachments/domain/attachment_models.dart';
 import '../../projects/data/project_repository.dart';
 import '../../providers/data/provider_clients.dart';
 import '../../providers/domain/provider_contract.dart';
@@ -16,6 +17,59 @@ import '../domain/chat_models.dart';
 final chatRepositoryProvider = Provider<ChatRepository>((ref) {
   return ChatRepository(ref.watch(databaseProvider));
 });
+
+final attachmentRepositoryProvider = Provider<AttachmentRepository>((ref) {
+  return AttachmentRepository(ref.watch(databaseProvider));
+});
+
+/// Attachments selected for the next message, keyed by chat.
+final draftAttachmentsProvider =
+    NotifierProvider.family<DraftAttachmentsController, List<Attachment>, String>(
+      DraftAttachmentsController.new,
+    );
+
+class DraftAttachmentsController extends Notifier<List<Attachment>> {
+  DraftAttachmentsController(this.chatId);
+
+  final String chatId;
+
+  @override
+  List<Attachment> build() => const [];
+
+  AttachmentRepository get _repo => ref.read(attachmentRepositoryProvider);
+
+  bool get isFull => state.length >= AttachmentLimits.maxPerMessage;
+
+  Future<Attachment?> add({
+    required String fileName,
+    required List<int> bytes,
+    String? mimeType,
+  }) async {
+    if (isFull) return null;
+    final attachment = await _repo.store(
+      chatId: chatId,
+      fileName: fileName,
+      bytes: Uint8List.fromList(bytes),
+      mimeType: mimeType,
+    );
+    state = [...state, attachment];
+    return attachment;
+  }
+
+  Future<void> remove(Attachment attachment) async {
+    state = state.where((a) => a.id != attachment.id).toList();
+    await _repo.delete(attachment);
+  }
+
+  void clear() => state = const [];
+
+  /// Links the current draft to the message that was just created.
+  Future<void> commitTo(String messageId) async {
+    if (state.isEmpty) return;
+    await _repo.attachToMessage(state.map((a) => a.id).toList(), messageId);
+    state = const [];
+  }
+}
 
 /// Injectable so tests can swap the transport without touching the network.
 final providerClientFactoryProvider = Provider<ProviderClientFactory>((ref) {
@@ -126,22 +180,42 @@ class ChatRuntimeController extends Notifier<ChatRuntime> {
     return const ChatRuntime();
   }
 
-  Future<void> send(String text, {ModelRefLite? model}) async {
+  Future<void> send(
+    String text, {
+    ModelRefLite? model,
+    List<Attachment> attachments = const [],
+  }) async {
     final content = text.trim();
-    if (content.isEmpty || state.isSending) return;
+    if ((content.isEmpty && attachments.isEmpty) || state.isSending) return;
 
-    final selection = model ?? ref.read(activeModelProvider);
     final chat = await _repo.getChat(chatId);
     if (chat == null) return;
+
+    // Precedence: an explicit override, then the chat's pinned model, then the
+    // global selection. Choosing a model for one chat must not leak into others.
+    final selection =
+        model ??
+        (chat.modelId.isEmpty || chat.providerId.isEmpty
+            ? ref.read(activeModelProvider)
+            : ModelRefLite(
+                providerId: chat.providerId,
+                providerName: '',
+                modelId: chat.modelId,
+              ));
 
     final existing = await _repo.messages(chatId);
     final isFirst = existing.where((m) => m.isUser).isEmpty;
 
-    await _repo.appendMessage(
+    final userMessage = await _repo.appendMessage(
       chatId: chatId,
       role: MessageRole.user,
       content: content,
     );
+    if (attachments.isNotEmpty) {
+      await ref
+          .read(attachmentRepositoryProvider)
+          .attachToMessage(attachments.map((a) => a.id).toList(), userMessage.id);
+    }
 
     if (isFirst && chat.title.trim().isEmpty) {
       final title = deriveChatTitle(content);
@@ -169,6 +243,133 @@ class ChatRuntimeController extends Notifier<ChatRuntime> {
     if (chat == null) return;
     final selection = ref.read(activeModelProvider);
     await _generate(chat: chat, selection: selection);
+  }
+
+  /// Produces an additional alternative for [messageId] and stores it next to
+  /// the original. The UI lets the reader switch between them.
+  Future<String?> generateVariant(String messageId) async {
+    if (state.isSending) return null;
+    final messages = await _repo.messages(chatId);
+    final target = messages.where((m) => m.id == messageId).firstOrNull;
+    if (target == null || !target.isAssistant) return null;
+
+    final before = messages.where((m) => m.sortIndex < target.sortIndex).toList();
+    final lastUser = before.lastWhere(
+      (m) => m.isUser,
+      orElse: () => target,
+    );
+    if (!lastUser.isUser) return null;
+
+    final chat = await _repo.getChat(chatId);
+    if (chat == null) return null;
+    final selection = ref.read(activeModelProvider);
+    final providers = await ref.read(providerRepositoryProvider).all();
+    final resolved = _resolveSelection(selection, providers, chat);
+    if (resolved == null) return null;
+
+    final config = resolved.config;
+    final key = ref.read(providerKeysProvider)[config.id] ?? '';
+    if (!config.enabled) return null;
+    if (key.isEmpty && !config.allowsKeylessRequests) return null;
+
+    final settings = ref.read(appSettingsProvider);
+    final systemPrompt = await _systemPromptFor(chat, settings.systemPrompt);
+    final requestMessages = await _buildRequestMessages(
+      chatId: chatId,
+      history: before,
+      systemPrompt: systemPrompt,
+    );
+
+    final token = CancellationToken();
+    _token = token;
+    state = ChatRuntime(
+      streamingMessageId: target.id,
+      streamingContent: '',
+      isSending: true,
+      lastSentAt: DateTime.now(),
+    );
+
+    final buffer = StringBuffer();
+    final reasoning = StringBuffer();
+    final client = ref.read(providerClientFactoryProvider).create(config.kind);
+    final connection = config.connection(apiKey: key, hasKey: key.isNotEmpty);
+
+    try {
+      await for (final delta in client.stream(
+        request: CompletionRequest(
+          model: resolved.modelId,
+          messages: requestMessages,
+          temperature: settings.temperature,
+          maxTokens: settings.maxTokens,
+          reasoningEffort: config.supportsReasoning
+              ? config.reasoningEffort?.wire
+              : null,
+        ),
+        connection: connection,
+        token: token,
+      )) {
+        if (token.isCancelled) break;
+        if (delta.reasoning != null && delta.reasoning!.isNotEmpty) {
+          reasoning.write(delta.reasoning);
+          state = state.copyWith(streamingReasoning: reasoning.toString());
+        }
+        if (delta.content != null && delta.content!.isNotEmpty) {
+          buffer.write(delta.content);
+          state = state.copyWith(streamingContent: buffer.toString());
+        }
+      }
+
+      final content = buffer.toString().trim();
+      if (content.isEmpty) {
+        state = const ChatRuntime();
+        return null;
+      }
+
+      final anchor = target.variantGroupId ?? target.id;
+      final variant = await _repo.addVariant(
+        chatId: chatId,
+        anchorId: anchor,
+        content: content,
+        afterSortIndex: target.sortIndex,
+        modelId: resolved.modelId,
+        providerId: config.id,
+        reasoningContent: reasoning.toString().trim().isEmpty
+            ? null
+            : reasoning.toString().trim(),
+      );
+
+      // The new answer becomes the visible one; previous ones stay stored.
+      final family = await _repo.variantGroup(chatId, anchor);
+      final ids = family.map((m) => m.id).toList();
+      await _repo.activateVariant(variant.id, groupIds: ids);
+
+      state = const ChatRuntime();
+      return variant.id;
+    } on Object catch (error) {
+      final failure = error is AppFailure ? error : error.toFailure();
+      state = ChatRuntime(isSending: false, lastFailure: failure);
+      return null;
+    } finally {
+      if (client is BaseHttpProvider) client.dispose();
+      token.dispose();
+      if (identical(_token, token)) _token = null;
+    }
+  }
+
+  /// Keeps only the active alternative visible in the timeline.
+  ///
+  /// [messageId] must be a member of the group; every row of the group is
+  /// renumbered so the counter reads "2 / 3" correctly.
+  Future<void> selectVariant(String messageId) async {
+    final messages = await _repo.messages(chatId);
+    final target = messages.where((m) => m.id == messageId).firstOrNull;
+    if (target == null) return;
+    final anchor = target.variantGroupId ?? target.id;
+    final family = await _repo.variantGroup(chatId, anchor);
+    if (family.length < 2) return;
+
+    final ids = family.map((m) => m.id).toList();
+    await _repo.activateVariant(messageId, groupIds: ids);
   }
 
   /// Replaces a user message and regenerates everything after it.
@@ -251,6 +452,11 @@ class ChatRuntimeController extends Notifier<ChatRuntime> {
 
     final history = await _repo.messages(chatId);
     final systemPrompt = await _systemPromptFor(chat, settings.systemPrompt);
+    final requestMessages = await _buildRequestMessages(
+      chatId: chatId,
+      history: history,
+      systemPrompt: systemPrompt,
+    );
 
     final placeholder = await _repo.appendMessage(
       chatId: chatId,
@@ -288,12 +494,7 @@ class ChatRuntimeController extends Notifier<ChatRuntime> {
 
     final request = CompletionRequest(
       model: modelId,
-      messages: [
-        if (systemPrompt.trim().isNotEmpty)
-          ChatMessage(role: ChatRole.system, content: systemPrompt),
-        for (final m in history)
-          if (m.content.trim().isNotEmpty) m.toCompletionMessage(),
-      ],
+      messages: requestMessages,
       temperature: settings.temperature,
       maxTokens: settings.maxTokens,
       reasoningEffort: config.supportsReasoning
@@ -383,6 +584,54 @@ class ChatRuntimeController extends Notifier<ChatRuntime> {
       token.dispose();
       if (identical(_token, token)) _token = null;
     }
+  }
+
+  /// Turns stored messages into provider messages, attaching any images that
+  /// were sent with a previous user turn so vision models keep their context.
+  Future<List<ChatMessage>> _buildRequestMessages({
+    required String chatId,
+    required List<ChatMessageEntity> history,
+    required String systemPrompt,
+  }) async {
+    final attachments = ref.read(attachmentRepositoryProvider);
+    final out = <ChatMessage>[];
+    if (systemPrompt.trim().isNotEmpty) {
+      out.add(ChatMessage(role: ChatRole.system, content: systemPrompt));
+    }
+
+    for (final message in history) {
+      final images = <String>[];
+      if (message.isUser) {
+        final files = await attachments.forMessage(message.id);
+        for (final file in files.where((f) => f.isImage)) {
+          final url = await attachments.dataUrl(file);
+          if (url != null) images.add(url);
+        }
+      }
+
+      // Text extracted from documents is inlined so any model can read it.
+      var content = message.content;
+      final files = await attachments.forMessage(message.id);
+      final documents = files.where((f) => !f.isImage && f.hasText).toList();
+      if (documents.isNotEmpty) {
+        final buffer = StringBuffer(content);
+        for (final doc in documents) {
+          buffer.write('\n\n--- ${doc.fileName} ---\n');
+          buffer.write(doc.extractedText!.trim());
+        }
+        content = buffer.toString();
+      }
+
+      if (content.trim().isEmpty && images.isEmpty) continue;
+      out.add(
+        ChatMessage(
+          role: message.role.chatRole,
+          content: content,
+          imageDataUrls: images,
+        ),
+      );
+    }
+    return out;
   }
 
   Future<String> _systemPromptFor(Chat chat, String fallback) async {

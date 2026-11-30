@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:highlight/highlight.dart' show highlight, Node;
-// Importing a language file registers its grammar with the shared instance.
 // ignore: unused_import
 import 'package:highlight/languages/dart.dart';
 // ignore: unused_import

@@ -10,7 +10,7 @@ import 'package:torex_ai/core/database/app_database.dart';
 /// Upgrading an existing install must keep every conversation and add the new
 /// reasoning columns without losing data.
 void main() {
-  test('v1 database upgrades to v2 preserving messages', () async {
+  test('v1 database upgrades to v3 preserving messages', () async {
     final file = File(
       '${Directory.systemTemp.path}/torex_migration_'
       '${DateTime.now().microsecondsSinceEpoch}.sqlite',

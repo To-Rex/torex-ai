@@ -15,6 +15,7 @@ import 'package:torex_ai/features/chat/domain/chat_models.dart';
 import 'package:torex_ai/features/chat/presentation/chat_providers.dart';
 import 'package:torex_ai/features/projects/data/project_repository.dart';
 import 'package:torex_ai/features/settings/domain/app_settings.dart';
+import 'package:torex_ai/features/settings/presentation/stats_screen.dart';
 
 
 /// Fixed "now" shared by every harness instance. Seed data is created relative
@@ -46,6 +47,8 @@ class TestHarness {
         secureKeyStoreProvider.overrideWithValue(InMemoryKeyStore()),
         // Freeze time so "12 minutes ago" never changes a golden screenshot.
         clockProvider.overrideWithValue(() => frozenNow),
+        // No platform channels under flutter_test.
+        statsDatabasePathProvider.overrideWithValue(() async => null),
       ],
     );
 

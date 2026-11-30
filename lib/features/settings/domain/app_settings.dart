@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-
 import '../../../core/theme/palette.dart';
 
 /// Theme choices offered in settings.

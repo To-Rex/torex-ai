@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-
 import '../theme/palette.dart';
 
 /// The Torex AI mark: a warm tile with a single tilted orbit and a solid core.

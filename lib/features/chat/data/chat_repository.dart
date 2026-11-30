@@ -1,5 +1,4 @@
 import 'package:drift/drift.dart';
-
 import '../../../core/database/app_database.dart';
 import '../domain/chat_models.dart';
 
@@ -173,6 +172,97 @@ class ChatRepository {
   }
 
   Future<void> deleteMessage(String id) => _db.deleteMessage(id);
+
+  /// Rewrites the variant group of [messageId] so that exactly one member is
+  /// active and each carries its position (used for the "2 / 3" counter).
+  Future<void> activateVariant(
+    String messageId, {
+    required List<String> groupIds,
+  }) async {
+    if (groupIds.isEmpty) return;
+    // Deactivate the whole family first so no intermediate state has two
+    // active rows.
+    for (final id in groupIds) {
+      await _db.setVariantState(
+        id,
+        groupId: messageId,
+        active: false,
+        index: groupIds.indexOf(id),
+      );
+    }
+    await _db.setVariantState(
+      messageId,
+      groupId: messageId,
+      active: true,
+      index: groupIds.indexOf(messageId),
+    );
+  }
+
+  /// Inserts an alternative for the group anchored at [anchorId].
+  Future<ChatMessageEntity> addVariant({
+    required String chatId,
+    required String anchorId,
+    required int afterSortIndex,
+    required String content,
+    String? modelId,
+    String? providerId,
+    String? reasoningContent,
+  }) async {
+    final id = DbIds.next('msg');
+    final now = DateTime.now();
+    await _db.shiftSortIndexesFrom(chatId, afterSortIndex + 1, by: 1);
+    await _db.insertMessage(
+      MessagesCompanion(
+        id: Value(id),
+        chatId: Value(chatId),
+        role: const Value('assistant'),
+        content: Value(content),
+        modelId: Value(modelId),
+        providerId: Value(providerId),
+        status: Value(MessageState.complete.index),
+        reasoningContent: Value(reasoningContent),
+        variantGroupId: Value(anchorId),
+        variantActive: const Value(false),
+        sortIndex: Value(afterSortIndex + 1),
+        createdAt: Value(now),
+        updatedAt: Value(now),
+      ),
+    );
+    return ChatMessageEntity(
+      id: id,
+      chatId: chatId,
+      role: MessageRole.assistant,
+      content: content,
+      state: MessageState.complete,
+      sortIndex: afterSortIndex + 1,
+      createdAt: now,
+      modelId: modelId,
+      providerId: providerId,
+      reasoningContent: reasoningContent,
+      variantGroupId: anchorId,
+      variantActive: false,
+    );
+  }
+
+  /// Every stored alternative of [messageId], including the message itself.
+  Future<List<ChatMessageEntity>> variantGroup(
+    String chatId,
+    String messageId,
+  ) async {
+    final rows = await _db.messagesInVariantGroup(chatId, messageId);
+    return rows.map(ChatMessageEntity.fromRow).toList();
+  }
+
+  Future<void> setVariantActive(String id, bool active) {
+    return _db.setVariantActive(id, active);
+  }
+
+  /// Hides the alternatives of the last answer so the timeline shows one row.
+  Future<void> collapseVariants(List<String> ids) async {
+    for (final id in ids) {
+      await _db.setVariantActive(id, false);
+    }
+  }
 
   Future<void> truncateFrom(String chatId, int sortIndex) {
     return _db.deleteMessagesFrom(chatId, sortIndex);
