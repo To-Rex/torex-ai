@@ -31,7 +31,7 @@ API kalitlar esa Keychain / Keystore ichida shifrlanadi.
 | **Maxfiylik** | Local-first (Drift/SQLite), kalitlar platforma keychain’ida, telemetriya yo‘q |
 | **Lokalizatsiya** | O‘zbekcha (standart), Русский, English — qayta ishga tushirmasdan almashadi |
 | **Mavzular** | Light, Dark, Night (OLED), System — silliq o‘tishlar, doimiy saqlash |
-| **Dizayn** | Instrument Serif + Inter + JetBrains Mono, iliq za’faron aksent, aurora fonlar |
+| **Dizayn** | Instrument Serif + Inter + JetBrains Mono, iliq za’faron aksent, aurora fonlar, orbita belgisi |
 
 ---
 

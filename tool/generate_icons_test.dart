@@ -78,12 +78,22 @@ void main() {
       await paint(entry.value, '$dir/ic_launcher_round.png', circle: true);
     }
 
-    // Adaptive icon layers (Android 8+).
-    await paint(
-      432,
-      'android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png',
-      foregroundOnly: true,
-    );
+    // Adaptive icon foreground (Android 8+): transparent, mark inside the
+    // 66% safe zone, composited over the solid saffron background layer.
+    const adaptive = <String, double>{
+      'mdpi': 108,
+      'hdpi': 162,
+      'xhdpi': 216,
+      'xxhdpi': 324,
+      'xxxhdpi': 432,
+    };
+    for (final entry in adaptive.entries) {
+      await paint(
+        entry.value,
+        'android/app/src/main/res/mipmap-${entry.key}/ic_launcher_foreground.png',
+        foregroundOnly: true,
+      );
+    }
 
     expect(File('$ios/Icon-App-1024x1024@1x.png').existsSync(), isTrue);
   });

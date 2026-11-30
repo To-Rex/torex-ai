@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 
-/// The Torex AI launcher icon: a warm saffron tile with a single leaf mark.
+import '../theme/palette.dart';
+
+/// The Torex AI mark: a warm tile with a single tilted orbit and a solid core.
 ///
-/// The painter is shared by in-app marks and the icon generator so the store
-/// icon and the UI can never drift apart.
+/// One painter drives every appearance — the launcher icon on both stores, the
+/// splash screen, the drawer header and the About page — so the brand can never
+/// drift between surfaces.
 class AppIconMark extends StatelessWidget {
   const AppIconMark({super.key, required this.size, this.circle = false});
 
@@ -20,6 +23,118 @@ class AppIconMark extends StatelessWidget {
   }
 }
 
+/// The same orbit, drawn in one flat colour and without the tile.
+///
+/// Used wherever the mark sits inside the interface (toolbar, list header) and
+/// must follow the active theme instead of forcing saffron.
+class BrandMark extends StatelessWidget {
+  const BrandMark({super.key, this.size = 28, this.monochrome = false});
+
+  final double size;
+
+  /// When true the mark uses the surrounding ink colour instead of the accent.
+  final bool monochrome;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return SizedBox(
+      width: size,
+      height: size,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: monochrome ? p.ink : p.accent,
+          borderRadius: BorderRadius.circular(size * 0.32),
+        ),
+        child: CustomPaint(
+          painter: OrbitPainter(
+            color: monochrome ? p.background : p.accentContrast,
+            tileFraction: 0.52,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Draws the orbit + core inside a square, centred and sized by [tileFraction].
+class OrbitPainter extends CustomPainter {
+  const OrbitPainter({
+    required this.color,
+    this.tileFraction = 0.74,
+    this.rotation = -0.48,
+    this.ringStroke = 0.070,
+    this.coreRadius = 0.098,
+    this.ringWidth = 0.60,
+    this.ringHeight = 0.375,
+  });
+
+  final Color color;
+
+  /// Fraction of the canvas the mark occupies.
+  final double tileFraction;
+
+  /// Tilt of the orbit, in radians.
+  final double rotation;
+
+  /// Ring thickness as a fraction of the full canvas.
+  final double ringStroke;
+
+  /// Core radius as a fraction of the full canvas.
+  final double coreRadius;
+
+  /// Orbit width and height as fractions of the full canvas.
+  final double ringWidth;
+  final double ringHeight;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final center = Offset(w / 2, size.height / 2);
+    final scale = tileFraction;
+
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.rotate(rotation);
+
+    final ring = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = w * ringStroke * scale;
+
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: Offset.zero,
+        width: w * ringWidth * scale,
+        height: w * ringHeight * scale,
+      ),
+      ring,
+    );
+    canvas.restore();
+
+    canvas.drawCircle(
+      center,
+      w * coreRadius * scale,
+      Paint()..color = color,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant OrbitPainter old) =>
+      old.color != color ||
+      old.tileFraction != tileFraction ||
+      old.rotation != rotation ||
+      old.ringStroke != ringStroke ||
+      old.coreRadius != coreRadius ||
+      old.ringWidth != ringWidth ||
+      old.ringHeight != ringHeight;
+}
+
+/// Renders the full launcher icon: tile, gradient, highlight and mark.
+///
+/// `bleed` paints a full square because iOS applies its own mask, `circle`
+/// paints an Android round icon, and `foregroundOnly` emits the transparent
+/// layer that Android 8+ adaptive icons composite over a separate background.
 class IconPainter extends CustomPainter {
   IconPainter({
     required this.size,
@@ -30,18 +145,16 @@ class IconPainter extends CustomPainter {
 
   final double size;
   final bool circle;
-
-  /// iOS masks icons itself, so the artwork must be a full square.
   final bool bleed;
-
-  /// Android adaptive icons use a separate transparent foreground layer.
   final bool foregroundOnly;
+
+  /// The saffron tile gradient, shared with the palette's default accent.
+  static const tileColors = [Color(0xFFE7A24A), Color(0xFFC46F16)];
 
   @override
   void paint(Canvas canvas, Size canvasSize) {
     final rect = Offset.zero & canvasSize;
     final w = canvasSize.width;
-    final h = canvasSize.height;
 
     if (!foregroundOnly) {
       final Path shape;
@@ -52,22 +165,21 @@ class IconPainter extends CustomPainter {
       } else {
         shape = Path()
           ..addRRect(
-            RRect.fromRectAndRadius(
-              rect,
-              Radius.circular(w * 0.235),
-            ),
+            RRect.fromRectAndRadius(rect, Radius.circular(w * 0.235)),
           );
       }
 
-      final background = Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFFE7A24A), Color(0xFFC46F16)],
-        ).createShader(rect);
-      canvas.drawPath(shape, background);
+      canvas.drawPath(
+        shape,
+        Paint()
+          ..shader = const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: tileColors,
+          ).createShader(rect),
+      );
 
-      // A soft highlight keeps the tile from looking flat.
+      // A soft highlight keeps the tile from looking flat on large surfaces.
       final highlight = Paint()
         ..shader = RadialGradient(
           center: const Alignment(-0.45, -0.65),
@@ -83,33 +195,13 @@ class IconPainter extends CustomPainter {
       canvas.restore();
     }
 
-    // Adaptive icons keep art inside the safe zone (66% of the canvas).
-    final scale = foregroundOnly ? 0.66 : 1.0;
-    final cx = w / 2;
-    final cy = h / 2;
-    final ax = w * scale;
-    final ay = h * scale;
-    double X(double t) => cx + (t - 0.5) * ax;
-    double Y(double t) => cy + (t - 0.5) * ay;
-
-    final stroke = Paint()
-      ..color = const Color(0xFFFDF8EF)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = w * 0.056 * scale
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-
-    final leaf = Path()
-      ..moveTo(X(0.5), Y(0.185))
-      ..cubicTo(X(0.805), Y(0.355), X(0.782), Y(0.685), X(0.5), Y(0.835))
-      ..cubicTo(X(0.218), Y(0.685), X(0.195), Y(0.355), X(0.5), Y(0.185));
-    canvas.drawPath(leaf, stroke);
-
-    canvas.drawLine(
-      Offset(X(0.5), Y(0.335)),
-      Offset(X(0.5), Y(0.715)),
-      stroke,
-    );
+    // Adaptive icons must keep their art inside the 66% safe zone, so the mark
+    // is drawn once at the appropriate scale rather than cropped afterwards.
+    final markScale = foregroundOnly ? 0.66 : 1.0;
+    OrbitPainter(
+      color: const Color(0xFFFDF8EF),
+      tileFraction: 0.74 * markScale,
+    ).paint(canvas, Size(w, canvasSize.height));
   }
 
   @override
@@ -129,6 +221,7 @@ class BrandLockup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -140,17 +233,14 @@ class BrandLockup extends StatelessWidget {
             fontFamily: 'InstrumentSerif',
             fontSize: markSize * 0.5,
             letterSpacing: -0.4,
-            color: Theme.of(context).colorScheme.onSurface,
+            color: p.ink,
           ),
         ),
         if (subtitle != null) ...[
           const SizedBox(height: 6),
           Text(
             subtitle!,
-            style: TextStyle(
-              fontSize: 12.5,
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
+            style: TextStyle(fontSize: 12.5, color: p.inkTertiary),
           ),
         ],
       ],

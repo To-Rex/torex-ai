@@ -3,6 +3,25 @@
 All notable changes to Torex AI are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.2.0] — 2026-11-30
+
+### Changed
+- **New app icon.** The leaf mark is replaced by an orbit: a single tilted ring
+  around a solid core on a saffron tile. It reads clearly down to 20 px and
+  stays distinct from the star, diamond and hub glyphs already used for
+  providers inside the app.
+- One `OrbitPainter` now drives the launcher icon, the splash image, the drawer
+  header, the onboarding header and the About page, so the brand cannot drift
+  between surfaces. The duplicated leaf painter in `surfaces.dart` is gone.
+- `BrandMark` follows the active palette (accent, or ink when monochrome)
+  instead of being hard-coded saffron.
+
+### Added
+- Android adaptive icon (`mipmap-anydpi-v26`) with a gradient background layer,
+  a transparent foreground for every density and a monochrome layer for themed
+  icons on Android 13+. Previously the app shipped only legacy square icons, so
+  launchers on Android 8+ applied their own shrink-and-crop.
+
 ## [1.1.0] — 2026-11-30
 
 ### Added

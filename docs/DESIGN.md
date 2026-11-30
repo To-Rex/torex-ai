@@ -64,8 +64,25 @@ colour animate — nothing that triggers layout.
 | `AuroraBackground` | the single, restrained radial glow behind home |
 | `CodeBlock` | syntax-highlighted, scrollable, copyable |
 | `MarkdownView` | tuned markdown stylesheet per palette |
-| `BrandMark` / `AppIconMark` | the leaf mark, shared with the launcher icon |
+| `BrandMark` / `AppIconMark` | the orbit mark, shared with the launcher icon |
 | `BootSplash` | first frame while storage hydrates |
+
+## The mark
+
+A single tilted ring around a solid core, drawn by `OrbitPainter`. It suggests a
+system in motion — an orbit — without leaning on the chat-bubble or sparkle
+clichés of the category, and it never collides with the provider glyphs used
+inside the app (star, diamond, hub).
+
+- **Launcher:** saffron gradient tile (`#E7A24A` → `#C46F16`) with a soft
+  highlight, full-bleed square for iOS and three adaptive layers for Android.
+- **In-app:** the same orbit at 24–54 px inside an accent-coloured tile, or in
+  plain ink when the surface is already tinted.
+- **Legibility:** verified at 20, 29, 40, 60, 180 and 1024 px; the ring stays
+  continuous and the core stays round at the smallest size.
+
+Because `IconPainter` and `BrandMark` share `OrbitPainter`, changing the mark in
+one place updates the store icon, the splash and every in-app appearance.
 
 ## Principles
 

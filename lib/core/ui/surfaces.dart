@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import '../theme/dimensions.dart';
 import '../theme/palette.dart';
 
+export 'app_icon.dart' show BrandMark, AppIconMark, IconPainter;
+
 /// A very restrained radial "aurora" wash used behind top-level screens.
 /// Brightness stays low so text contrast is never affected.
 class AuroraBackground extends StatelessWidget {
@@ -113,76 +115,4 @@ class Hairline extends StatelessWidget {
       color: color ?? p.hairline,
     );
   }
-}
-
-/// The small "leaf" brand mark used in the app bar and onboarding.
-class BrandMark extends StatelessWidget {
-  const BrandMark({super.key, this.size = 28, this.monochrome = false});
-
-  final double size;
-  final bool monochrome;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: monochrome ? p.ink : p.accent,
-        borderRadius: BorderRadius.circular(size * 0.32),
-      ),
-      alignment: Alignment.center,
-      child: CustomPaint(
-        size: Size(size * 0.52, size * 0.52),
-        painter: _MarkPainter(
-          color: monochrome ? p.background : p.accentContrast,
-        ),
-      ),
-    );
-  }
-}
-
-class _MarkPainter extends CustomPainter {
-  _MarkPainter({required this.color});
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = size.width * 0.11
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-
-    final path = Path()
-      ..moveTo(size.width * 0.5, size.height * 0.08)
-      ..cubicTo(
-        size.width * 0.92,
-        size.height * 0.3,
-        size.width * 0.9,
-        size.height * 0.72,
-        size.width * 0.5,
-        size.height * 0.94,
-      )
-      ..cubicTo(
-        size.width * 0.1,
-        size.height * 0.72,
-        size.width * 0.08,
-        size.height * 0.3,
-        size.width * 0.5,
-        size.height * 0.08,
-      );
-    canvas.drawPath(path, paint);
-    canvas.drawLine(
-      Offset(size.width * 0.5, size.height * 0.26),
-      Offset(size.width * 0.5, size.height * 0.78),
-      paint,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _MarkPainter old) => old.color != color;
 }
