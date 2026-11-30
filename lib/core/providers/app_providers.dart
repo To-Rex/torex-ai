@@ -8,15 +8,19 @@ import '../../features/providers/domain/provider_models.dart';
 import '../../features/settings/data/settings_repository.dart';
 import '../../features/settings/domain/app_settings.dart';
 import '../database/app_database.dart';
+import '../database/database_epoch.dart';
 import '../security/secure_key_store.dart';
 import '../theme/palette.dart';
 
 /// Long-lived infrastructure handles. Kept in their own file so features can
 /// depend on the providers without importing the app shell.
+/// The live database for the current epoch.
+///
+/// A successful restore replaces the SQLite file, so this provider watches
+/// [databaseEpochProvider] and hands out a fresh connection afterwards. Every
+/// repository, stream and screen downstream rebuilds automatically.
 final databaseProvider = Provider<AppDatabase>((ref) {
-  final db = AppDatabase();
-  ref.onDispose(db.close);
-  return db;
+  return createDatabase(ref);
 });
 
 final secureKeyStoreProvider = Provider<SecureKeyStore>((ref) {

@@ -159,20 +159,20 @@ abstract final class AttachmentLimits {
 abstract final class AttachmentTextExtractor {
   static const _maxChars = 60000;
 
-  static Future<String?> extract({
-    required String path,
-    required String mimeType,
-  }) async {
+  /// Reads text synchronously: the caller already awaited the pick, the file
+  /// is capped at 20 MB, and async file I/O inside flutter_test's fake-async
+  /// zone never completes.
+  static String? extract({required String path, required String mimeType}) {
     final file = File(path);
     if (!file.existsSync()) return null;
     final size = file.lengthSync();
     if (size > AttachmentLimits.maxBytes) return null;
 
     if (mimeType == 'application/pdf') {
-      return _extractPdf(await file.readAsBytes());
+      return _extractPdf(file.readAsBytesSync());
     }
     if (mimeType.startsWith('text/') || AttachmentLimits.isText(path)) {
-      final text = await file.readAsString();
+      final text = file.readAsStringSync();
       return text.length > _maxChars ? text.substring(0, _maxChars) : text;
     }
     return null;

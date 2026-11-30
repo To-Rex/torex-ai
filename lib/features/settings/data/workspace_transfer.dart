@@ -170,23 +170,40 @@ class WorkspaceTransfer {
     final archive = Archive();
 
     final support = await getApplicationSupportDirectory();
-    final dbFile = File('${support.path}/../Documents/torex_ai.sqlite');
     final documents = await getApplicationDocumentsDirectory();
-    final dbPath = File('${documents.path}/torex_ai.sqlite');
-    final source = dbPath.existsSync() ? dbPath : dbFile;
+    final liveDb = File('${documents.path}/torex_ai.sqlite');
 
-    // Copy through VACUUM so the snapshot is consistent even while open.
+    // VACUUM INTO gives a consistent copy even while the app is writing.
     final snapshot = File('${support.path}/backup.sqlite');
     if (snapshot.existsSync()) snapshot.deleteSync();
-    await _db.customStatement('VACUUM INTO ?', [snapshot.path]);
-    if (!snapshot.existsSync()) {
-      if (!source.existsSync()) return null;
-      archive.addFile(ArchiveFile('database.sqlite', source.lengthSync(), source.readAsBytesSync()));
-    } else {
+    var captured = false;
+    try {
+      await _db.customStatement('VACUUM INTO ?', [snapshot.path]);
+      captured = snapshot.existsSync();
+    } on Object {
+      captured = false;
+    }
+
+    if (captured) {
       archive.addFile(
-        ArchiveFile('database.sqlite', snapshot.lengthSync(), snapshot.readAsBytesSync()),
+        ArchiveFile(
+          'database.sqlite',
+          snapshot.lengthSync(),
+          snapshot.readAsBytesSync(),
+        ),
       );
       snapshot.deleteSync();
+    } else if (liveDb.existsSync()) {
+      // Fall back to the file itself when VACUUM is unavailable.
+      archive.addFile(
+        ArchiveFile(
+          'database.sqlite',
+          liveDb.lengthSync(),
+          liveDb.readAsBytesSync(),
+        ),
+      );
+    } else {
+      return null;
     }
 
     // Attachments travel alongside so a restore keeps images and documents.
@@ -231,10 +248,12 @@ class WorkspaceTransfer {
     );
 
     final documents = await getApplicationDocumentsDirectory();
-    await _db.close();
-
     final target = File('${documents.path}/torex_ai.sqlite');
-    await target.writeAsBytes(dbEntry.content as List<int>, flush: true);
+
+    // Closing wakes every pending query and releases the file handle; the
+    // conflict-resolution strategy below then reopens against the new file.
+    await _db.closeForRestore();
+    await target.writeAsBytes(dbEntry.content as List<int>);
 
     // Restore attachments next to it.
     final support = await getApplicationSupportDirectory();
@@ -246,7 +265,18 @@ class WorkspaceTransfer {
       final data = file.content as List<int>;
       final name = file.name.substring('attachments/'.length);
       if (name.isEmpty) continue;
-      File('${attachmentsDir.path}/$name').writeAsBytesSync(data, flush: true);
+      File('${attachmentsDir.path}/$name').writeAsBytesSync(data);
+    }
+
+    // Prove the restored file actually opens before reporting success. If the
+    // archive was corrupt the old handle is already closed, so the caller must
+    // rebuild — that still leaves the app usable rather than dead.
+    final probe = AppDatabase();
+    try {
+      await probe.customSelect('SELECT 1').get();
+      await probe.select(probe.chats).get();
+    } finally {
+      await probe.close();
     }
   }
 }

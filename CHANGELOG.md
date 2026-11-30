@@ -3,6 +3,41 @@
 All notable changes to Torex AI are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.3.1] — 2026-11-30
+
+### Fixed
+Four defects that could lose data or run up a bill.
+
+- **Restoring a backup left the app dead.** The restore closed the database and
+  swapped the file, but nothing reopened it, so every later query failed until a
+  manual restart. Providers now watch a `databaseEpochProvider`; after a restore
+  it is bumped, every repository rebuilds and all `StreamProvider`s re-subscribe
+  against the restored file. The swap is reactive, not a restart.
+- **The restore confirmation was the menu label.** It now states, in its own
+  words, that every chat, project and setting will be replaced and that the
+  action cannot be undone. A failure is reported as a failure and still leaves a
+  working app.
+- **Attached files were invisible after sending.** The bubble now renders the
+  files it carried — thumbnail, name and size, tappable to preview an image.
+  A prompt consisting only of a file shows "File sent" instead of an empty
+  bubble.
+- **Every request re-sent the entire image history.** Pictures are now limited
+  to the most recent N user turns (configurable, default 2, 0 disables) plus a
+  6 MB per-request budget. Older turns keep their text, so the conversation
+  still reads correctly. Documents continue to travel as bounded text.
+
+### Changed
+- Attachment storage writes and reads synchronously. They are bounded by the
+  20 MB cap, the caller awaited them anyway, and async file I/O in a widget test
+  zone never completes — which had made the attachment path untestable.
+- Attachment directories are memoised instead of re-entering the platform
+  channel on every file operation.
+
+### Tests
+- 15 new tests: database epoch and reactive rebuilds, restore close/liveness,
+  image-history limits and byte budget, attachment visibility in the transcript.
+  186 total.
+
 ## [1.3.0] — 2026-11-30
 
 ### Added

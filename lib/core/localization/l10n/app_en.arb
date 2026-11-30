@@ -86,6 +86,23 @@
   "voiceUnavailable": "Voice input is unavailable",
   "mathRenderError": "Couldn't render the formula",
 
+  "restoreTitle": "Restore from backup",
+  "restoreConfirmTitle": "All data will be replaced",
+  "restoreConfirmBody": "Every current chat, project and setting will be replaced entirely by the contents of the backup. This cannot be undone. Continue?",
+  "restoreConfirmAction": "Yes, replace everything",
+  "restoring": "Restoring…",
+  "restoreFailed": "Couldn't restore the backup. The file may be corrupt.",
+  "restoreProbing": "Checking the file…",
+
+  "attachmentOpen": "Open image",
+  "attachmentMissing": "File not found",
+
+  "attachmentOnlyPrompt": "File sent",
+
+  "imageHistory": "Image history",
+  "imageHistorySubtitle": "How many recent prompts keep their pictures",
+  "imageHistoryOff": "Off",
+
   "ok": "OK",
   "cancel": "Cancel",
   "save": "Save",

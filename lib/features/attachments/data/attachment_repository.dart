@@ -18,9 +18,18 @@ class AttachmentRepository {
   /// without the platform channel.
   final Future<Directory> Function()? _directoryOverride;
 
-  Future<Directory> _baseDir() async {
-    if (_directoryOverride != null) {
-      final dir = await _directoryOverride();
+  Future<Directory>? _cachedDir;
+
+  Future<Directory> _baseDir() {
+    // Memoise: every store() and dataUrl() would otherwise re-enter the
+    // platform channel, which is both slow and a source of test hangs.
+    return _cachedDir ??= _resolveBaseDir();
+  }
+
+  Future<Directory> _resolveBaseDir() async {
+    final override = _directoryOverride;
+    if (override != null) {
+      final dir = await override();
       if (!dir.existsSync()) dir.createSync(recursive: true);
       return dir;
     }
@@ -51,7 +60,10 @@ class AttachmentRepository {
     final ext = AttachmentLimits.extensionOf(fileName);
     final relative = ext.isEmpty ? id : '$id.$ext';
     final file = File('${base.path}/$relative');
-    await file.writeAsBytes(bytes, flush: true);
+    // Synchronous: these are picked files (bounded by the 20 MB cap) and the
+    // UI awaits the call anyway. Async file I/O inside flutter_test's
+    // fake-async zone blocks forever, which also made this untestable.
+    file.writeAsBytesSync(bytes);
 
     final mime = mimeType ?? AttachmentLimits.mimeFor(fileName);
     final kind = mime.startsWith('image/')
@@ -60,7 +72,7 @@ class AttachmentRepository {
         ? AttachmentKind.text
         : AttachmentKind.document;
 
-    final extracted = await AttachmentTextExtractor.extract(
+    final extracted = AttachmentTextExtractor.extract(
       path: file.path,
       mimeType: mime,
     );
@@ -99,6 +111,17 @@ class AttachmentRepository {
     return _db.linkAttachmentsToMessage(ids, messageId);
   }
 
+  Stream<List<Attachment>> watchForMessage(String messageId) {
+    return _db.watchAttachmentsForMessage(messageId).map(
+      (rows) => rows.map(Attachment.fromRow).toList(),
+    );
+  }
+
+  Future<Attachment?> findById(String id) async {
+    final row = await _db.attachmentById(id);
+    return row == null ? null : Attachment.fromRow(row);
+  }
+
   Future<List<Attachment>> forMessage(String messageId) async {
     final rows = await _db.attachmentsForMessage(messageId);
     return rows.map(Attachment.fromRow).toList();
@@ -114,7 +137,7 @@ class AttachmentRepository {
     if (!attachment.isImage) return null;
     final file = await resolveFile(attachment);
     if (!file.existsSync()) return null;
-    final bytes = await file.readAsBytes();
+    final bytes = file.readAsBytesSync();
     return 'data:${attachment.mimeType};base64,${base64Encode(bytes)}';
   }
 

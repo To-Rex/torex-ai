@@ -98,6 +98,34 @@ export all see exactly the text the user received as a reply.
 (`ProviderConfig.supportsReasoning`) and a level is configured, so standard
 OpenAI requests remain byte-for-byte unchanged.
 
+## Restoring a backup
+
+A restore replaces the SQLite file, which invalidates the open handle. The
+sequence is:
+
+1. `AppDatabase.closeForRestore()` completes its `closing` signal, then closes
+   streams and the executor. Anything pending fails fast instead of hanging.
+2. The file is overwritten and a fresh connection proves it can be read.
+3. `databaseEpochProvider` is bumped.
+
+Step 3 is what makes the app reactive: `databaseProvider` watches the epoch and
+hands out a new `AppDatabase`, so every repository provider, every `StreamProvider`
+and every screen rebuilds against the restored file without a restart. If the
+archive turns out to be corrupt the epoch is bumped anyway, so the app comes back
+with whatever is on disk rather than staying dead.
+
+## Image budget in requests
+
+Sending every historical picture is both expensive and self-defeating: models
+charge per image token and the context window fills with pictures the answer
+already described. `_buildRequestMessages` therefore:
+
+- inlines documents as text, always (cheap and bounded),
+- attaches images only for the newest `imageHistoryTurns` user turns,
+- stops adding images once the per-request byte budget is reached,
+- keeps the text of a turn whose image was dropped, and marks it so the model
+  knows a picture existed.
+
 ## Errors
 
 `AppFailure` carries a `FailureKind`, never a user-facing string. The

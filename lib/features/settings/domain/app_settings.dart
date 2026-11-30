@@ -49,6 +49,7 @@ class AppSettings {
     this.streaming = true,
     this.temperature = 0.7,
     this.maxTokens = 2048,
+    this.imageHistoryTurns = 2,
     this.systemPrompt = '',
     this.defaultProviderId,
     this.defaultModelId,
@@ -66,6 +67,9 @@ class AppSettings {
   final bool streaming;
   final double temperature;
   final int maxTokens;
+
+  /// How many recent user turns keep their images when a request is built.
+  final int imageHistoryTurns;
   final String systemPrompt;
   final String? defaultProviderId;
   final String? defaultModelId;
@@ -85,6 +89,7 @@ class AppSettings {
     bool? streaming,
     double? temperature,
     int? maxTokens,
+    int? imageHistoryTurns,
     String? systemPrompt,
     String? defaultProviderId,
     String? defaultModelId,
@@ -103,6 +108,7 @@ class AppSettings {
       streaming: streaming ?? this.streaming,
       temperature: temperature ?? this.temperature,
       maxTokens: maxTokens ?? this.maxTokens,
+      imageHistoryTurns: imageHistoryTurns ?? this.imageHistoryTurns,
       systemPrompt: systemPrompt ?? this.systemPrompt,
       defaultProviderId: defaultProviderId ?? this.defaultProviderId,
       defaultModelId: clearDefaultModel
@@ -124,6 +130,7 @@ class AppSettings {
     'streaming': streaming.toString(),
     'temperature': temperature.toString(),
     'maxTokens': maxTokens.toString(),
+    'imageHistoryTurns': imageHistoryTurns.toString(),
     'systemPrompt': systemPrompt,
     'defaultProviderId': ?defaultProviderId,
     'defaultModelId': ?defaultModelId,
@@ -149,6 +156,7 @@ class AppSettings {
       streaming: map['streaming'] != 'false',
       temperature: parseDouble(map['temperature'], 0.7).clamp(0, 2),
       maxTokens: parseInt(map['maxTokens'], 2048),
+      imageHistoryTurns: parseInt(map['imageHistoryTurns'], 2).clamp(0, 6),
       systemPrompt: map['systemPrompt'] ?? '',
       defaultProviderId: map['defaultProviderId'],
       defaultModelId: map['defaultModelId'],

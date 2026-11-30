@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import '../../../core/errors/failure.dart';
@@ -20,6 +22,25 @@ final chatRepositoryProvider = Provider<ChatRepository>((ref) {
 
 final attachmentRepositoryProvider = Provider<AttachmentRepository>((ref) {
   return AttachmentRepository(ref.watch(databaseProvider));
+});
+
+/// Files attached to one stored message, kept live from the database.
+final messageAttachmentsProvider =
+    StreamProvider.family<List<Attachment>, String>((ref, messageId) {
+      final repo = ref.watch(attachmentRepositoryProvider);
+      return repo.watchForMessage(messageId);
+    });
+
+/// Resolves an attachment id to a readable file, re-running after a restore.
+final attachmentFileProvider = FutureProvider.family<File?, String>((
+  ref,
+  attachmentId,
+) async {
+  final repo = ref.watch(attachmentRepositoryProvider);
+  final attachment = await repo.findById(attachmentId);
+  if (attachment == null) return null;
+  final file = await repo.resolveFile(attachment);
+  return file.existsSync() ? file : null;
 });
 
 /// Attachments selected for the next message, keyed by chat.
@@ -588,30 +609,83 @@ class ChatRuntimeController extends Notifier<ChatRuntime> {
 
   /// Turns stored messages into provider messages, attaching any images that
   /// were sent with a previous user turn so vision models keep their context.
+  /// Hard ceiling for the images sent with one request, in bytes.
+  static const _maxImageBytesPerRequest = 6 * 1024 * 1024;
+
+  /// Test seam: builds the exact payload a send would use.
+  @visibleForTesting
+  Future<List<ChatMessage>> debugBuildRequest(
+    List<ChatMessageEntity> history,
+    String systemPrompt,
+  ) {
+    return _buildRequestMessages(
+      chatId: chatId,
+      history: history,
+      systemPrompt: systemPrompt,
+    );
+  }
+
+  /// Turns stored history into provider messages.
+  ///
+  /// Documents are inlined as text (cheap, bounded); images are attached only
+  /// for the most recent user turns and only until a size budget is reached.
   Future<List<ChatMessage>> _buildRequestMessages({
     required String chatId,
     required List<ChatMessageEntity> history,
     required String systemPrompt,
   }) async {
     final attachments = ref.read(attachmentRepositoryProvider);
+
+    // One query per message regardless of how many lookups follow.
+    final byMessage = <String, List<Attachment>>{};
+    for (final message in history) {
+      final files = await attachments.forMessage(message.id);
+      if (files.isNotEmpty) byMessage[message.id] = files;
+    }
+
+    // Older pictures stop being resent: they dominate both the bill and the
+    // context window, and the answer that followed already describes them.
+    final maxTurns = ref.read(appSettingsProvider).imageHistoryTurns;
+    final imageTurns = history
+        .where(
+          (m) =>
+              m.isUser && (byMessage[m.id] ?? const []).any((f) => f.isImage),
+        )
+        .toList();
+    final withImages = maxTurns <= 0
+        ? <String>{}
+        : imageTurns
+              .skip(
+                imageTurns.length > maxTurns ? imageTurns.length - maxTurns : 0,
+              )
+              .map((m) => m.id)
+              .toSet();
+
     final out = <ChatMessage>[];
     if (systemPrompt.trim().isNotEmpty) {
       out.add(ChatMessage(role: ChatRole.system, content: systemPrompt));
     }
 
+    var imageBudget = _maxImageBytesPerRequest;
+
     for (final message in history) {
+      final files = byMessage[message.id] ?? const <Attachment>[];
+
+      // ---- images (recent turns only, within the byte budget)
       final images = <String>[];
-      if (message.isUser) {
-        final files = await attachments.forMessage(message.id);
+      if (message.isUser && withImages.contains(message.id)) {
         for (final file in files.where((f) => f.isImage)) {
+          if (file.byteSize > imageBudget) continue;
           final url = await attachments.dataUrl(file);
-          if (url != null) images.add(url);
+          if (url == null) continue;
+          imageBudget -= file.byteSize;
+          images.add(url);
+          if (imageBudget <= 0) break;
         }
       }
 
-      // Text extracted from documents is inlined so any model can read it.
+      // ---- documents (always, as bounded text)
       var content = message.content;
-      final files = await attachments.forMessage(message.id);
       final documents = files.where((f) => !f.isImage && f.hasText).toList();
       if (documents.isNotEmpty) {
         final buffer = StringBuffer(content);
@@ -622,7 +696,15 @@ class ChatRuntimeController extends Notifier<ChatRuntime> {
         content = buffer.toString();
       }
 
-      if (content.trim().isEmpty && images.isEmpty) continue;
+      // A turn whose files were dropped still needs its question in context.
+      if (content.trim().isEmpty && images.isEmpty) {
+        if (files.any((f) => f.isImage)) {
+          content = '[\u2060photo omitted to save context\u2060]';
+        } else {
+          continue;
+        }
+      }
+
       out.add(
         ChatMessage(
           role: message.role.chatRole,

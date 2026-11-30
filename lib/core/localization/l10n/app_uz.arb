@@ -92,6 +92,23 @@
   "voiceUnavailable": "Ovoz bilan yozish mavjud emas",
   "mathRenderError": "Formula ko‘rsatib bo‘lmadi",
 
+  "restoreTitle": "Zaxiradan tiklash",
+  "restoreConfirmTitle": "Barcha ma’lumotlar almashtiriladi",
+  "restoreConfirmBody": "Hozirgi barcha suhbatlar, loyihalar va sozlamalar zaxira nusxasidagi ma’lumotlar bilan to‘liq almashtiriladi. Bu amalni ortga qaytarib bo‘lmaydi. Davom etasizmi?",
+  "restoreConfirmAction": "Ha, almashtirish",
+  "restoring": "Tiklanmoqda…",
+  "restoreFailed": "Zaxira nusxasini tiklab bo‘lmadi. Fayl shikastlangan bo‘lishi mumkin.",
+  "restoreProbing": "Fayl tekshirilmoqda…",
+
+  "attachmentOpen": "Rasmni ochish",
+  "attachmentMissing": "Fayl topilmadi",
+
+  "attachmentOnlyPrompt": "Fayl yuborildi",
+
+  "imageHistory": "Rasm tarixi",
+  "imageHistorySubtitle": "Nechta oxirgi savol rasmlari yuboriladi",
+  "imageHistoryOff": "O‘chirilgan",
+
   "ok": "Yaxshi",
   "cancel": "Bekor qilish",
   "save": "Saqlash",

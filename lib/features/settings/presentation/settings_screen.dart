@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../../core/database/database_epoch.dart';
 import '../../../core/localization/l10n/app_localizations.dart';
 import '../../../core/localization/l10n_ext.dart';
 import '../../../core/providers/app_providers.dart';
@@ -143,6 +144,23 @@ class SettingsScreen extends ConsumerWidget {
                     .update((s) => s.copyWith(temperature: v)),
               ),
               _SliderRow(
+                icon: Icons.image_outlined,
+                label: l10n.imageHistory,
+                subtitle: settings.imageHistoryTurns == 0
+                    ? l10n.imageHistoryOff
+                    : l10n.imageHistorySubtitle,
+                value: settings.imageHistoryTurns.toDouble(),
+                min: 0,
+                max: 6,
+                divisions: 6,
+                display: settings.imageHistoryTurns == 0
+                    ? l10n.imageHistoryOff
+                    : '${settings.imageHistoryTurns}',
+                onChanged: (v) => ref
+                    .read(appSettingsProvider.notifier)
+                    .update((s) => s.copyWith(imageHistoryTurns: v.round())),
+              ),
+              _SliderRow(
                 icon: Icons.short_text_rounded,
                 label: l10n.settingsMaxTokens,
                 subtitle: '',
@@ -208,8 +226,8 @@ class SettingsScreen extends ConsumerWidget {
               ),
               _SettingsRow(
                 icon: Icons.settings_backup_restore_rounded,
-                label: l10n.restoreZip,
-                value: l10n.restoreZip,
+                label: l10n.restoreTitle,
+                value: l10n.restoreConfirmTitle,
                 destructive: true,
                 onTap: () => _restoreZip(context, ref),
               ),
@@ -428,7 +446,7 @@ class SettingsScreen extends ConsumerWidget {
           .split('.')
           .first;
       final file = File('${dir.path}/torex-backup-$stamp.zip');
-      await file.writeAsBytes(bytes, flush: true);
+      await file.writeAsBytes(bytes);
       if (!context.mounted) return;
       context.showNotice(l10n.backupDone);
       final saved = XFile(file.path);
@@ -444,27 +462,47 @@ class SettingsScreen extends ConsumerWidget {
 
   Future<void> _restoreZip(BuildContext context, WidgetRef ref) async {
     final l10n = context.l10n;
+
+    // A restore replaces the whole workspace, so the confirmation states the
+    // consequence in its own words instead of reusing the menu label.
     final ok = await confirmAction(
       context,
-      title: l10n.restoreZip,
-      message: l10n.restoreZip,
-      confirmLabel: l10n.restore,
+      title: l10n.restoreConfirmTitle,
+      message: l10n.restoreConfirmBody,
+      confirmLabel: l10n.restoreConfirmAction,
       cancelLabel: l10n.cancel,
     );
-    if (!ok) return;
-    if (!context.mounted) return;
+    if (!ok || !context.mounted) return;
+
+    final picked = await FilePicker.pickFile();
+    if (picked == null || !context.mounted) return;
+
+    context.showNotice(l10n.restoring);
     try {
-      final picked = await FilePicker.pickFile();
-      if (picked == null) return;
       final bytes = await picked.readAsBytes();
+      if (!context.mounted) return;
+
       await WorkspaceTransfer(
         ref.read(databaseProvider),
       ).importZip(bytes);
+
+      // Reopen the entire provider graph against the restored file. Without
+      // this bump the app would keep talking to a closed handle.
+      ref.read(databaseEpochProvider.notifier).bump();
+
       if (!context.mounted) return;
       context.showNotice(l10n.restoreDone);
-    } on Object {
+    } on ImportFailure {
+      // The archive was unusable. The old handle is closed by now, so rebuild
+      // anyway: the untouched file on disk is what the user should get back.
+      ref.read(databaseEpochProvider.notifier).bump();
       if (context.mounted) {
-        context.showNotice(l10n.importFailed, isError: true);
+        context.showNotice(l10n.restoreFailed, isError: true);
+      }
+    } on Object {
+      ref.read(databaseEpochProvider.notifier).bump();
+      if (context.mounted) {
+        context.showNotice(l10n.restoreFailed, isError: true);
       }
     }
   }
@@ -792,6 +830,7 @@ class _SliderRow extends StatelessWidget {
     required this.max,
     required this.display,
     required this.onChanged,
+    this.divisions,
   });
 
   final IconData icon;
@@ -802,6 +841,7 @@ class _SliderRow extends StatelessWidget {
   final double max;
   final String display;
   final ValueChanged<double> onChanged;
+  final int? divisions;
 
   @override
   Widget build(BuildContext context) {
@@ -850,6 +890,7 @@ class _SliderRow extends StatelessWidget {
             value: value.clamp(min, max),
             min: min,
             max: max,
+            divisions: divisions,
             onChanged: onChanged,
           ),
         ],

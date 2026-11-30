@@ -23,6 +23,32 @@ class AppDatabase extends _$AppDatabase {
   /// Used by tests to inject an in-memory or ffi executor.
   AppDatabase.withExecutor(super.executor);
 
+  Completer<void>? _closeRequest;
+
+  /// Completes as soon as the file on disk is being replaced.
+  ///
+  /// A restore swaps the SQLite file underneath the app. Every query already
+  /// scheduled against the old handle must fail fast instead of hanging, so the
+  /// executor is closed the moment this fires.
+  Future<void> get closing => (_closeRequest ??= Completer<void>()).future;
+
+  /// Closes every query and the executor, and wakes anything waiting on
+  /// [closing]. Safe to call more than once.
+  ///
+  /// The generated tables keep working afterwards: each getter rebuilds its
+  /// executor lazily, which is what lets the UI carry on talking to the
+  /// restored database without a restart.
+  Future<void> closeForRestore() async {
+    _closeRequest ??= Completer<void>();
+    if (!_closeRequest!.isCompleted) _closeRequest!.complete();
+    try {
+      await streamQueries.close();
+      await executor.close();
+    } on Object {
+      // A busy handle may refuse; the file swap still has to proceed.
+    }
+  }
+
   @override
   int get schemaVersion => 3;
 
@@ -400,6 +426,11 @@ class AppDatabase extends _$AppDatabase {
           ..where((a) => a.chatId.equals(chatId))
           ..orderBy([(a) => OrderingTerm(expression: a.sortOrder)]))
         .get();
+  }
+
+  Future<AttachmentRow?> attachmentById(String id) {
+    return (select(attachments)..where((a) => a.id.equals(id)))
+        .getSingleOrNull();
   }
 
   Future<List<AttachmentRow>> attachmentsForMessage(String messageId) {

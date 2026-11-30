@@ -86,6 +86,23 @@
   "voiceUnavailable": "Голосовой ввод недоступен",
   "mathRenderError": "Не удалось отобразить формулу",
 
+  "restoreTitle": "Восстановить из копии",
+  "restoreConfirmTitle": "Все данные будут заменены",
+  "restoreConfirmBody": "Все текущие чаты, проекты и настройки будут полностью заменены данными из резервной копии. Это действие нельзя отменить. Продолжить?",
+  "restoreConfirmAction": "Да, заменить",
+  "restoring": "Восстановление…",
+  "restoreFailed": "Не удалось восстановить копию. Возможно, файл повреждён.",
+  "restoreProbing": "Проверка файла…",
+
+  "attachmentOpen": "Открыть изображение",
+  "attachmentMissing": "Файл не найден",
+
+  "attachmentOnlyPrompt": "Отправлен файл",
+
+  "imageHistory": "История изображений",
+  "imageHistorySubtitle": "Сколько последних вопросов сохраняют картинки",
+  "imageHistoryOff": "Выключено",
+
   "ok": "Хорошо",
   "cancel": "Отмена",
   "save": "Сохранить",

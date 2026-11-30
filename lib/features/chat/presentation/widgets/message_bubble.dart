@@ -8,6 +8,7 @@ import '../../../../core/theme/typography.dart';
 import '../../../../core/ui/markdown_view.dart';
 import '../../../../core/ui/pressable.dart';
 import '../../../../core/ui/reasoning_block.dart';
+import '../../../attachments/presentation/message_attachments.dart';
 import '../../domain/chat_models.dart';
 import '../chat_providers.dart';
 
@@ -206,6 +207,10 @@ class _UserBubble extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
+              MessageAttachments(
+                messageId: message.id,
+                alignEnd: true,
+              ),
               Container(
                 padding: const EdgeInsets.fromLTRB(16, 11, 16, 12),
                 decoration: BoxDecoration(
@@ -221,11 +226,18 @@ class _UserBubble extends StatelessWidget {
                   ),
                 ),
                 child: Text(
-                  message.content,
+                  message.content.trim().isEmpty
+                      ? context.l10n.attachmentOnlyPrompt
+                      : message.content,
                   style: TextStyle(
                     fontSize: 16,
                     height: 1.5,
-                    color: p.userBubbleInk,
+                    color: message.content.trim().isEmpty
+                        ? p.inkTertiary
+                        : p.userBubbleInk,
+                    fontStyle: message.content.trim().isEmpty
+                        ? FontStyle.italic
+                        : null,
                     letterSpacing: -0.1,
                   ),
                 ),
