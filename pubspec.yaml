@@ -1,0 +1,71 @@
+name: torex_ai
+description: "Torex AI — a premium, local-first multi-provider AI workspace."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.13.5
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+
+  # State & data
+  flutter_riverpod: ^3.5.0
+  drift: ^2.35.4
+  drift_flutter: ^0.3.1
+  sqlite3_flutter_libs: ^0.6.0
+  sqlite3: ^3.5.2
+
+  # Platform
+  flutter_secure_storage: ^11.2.0
+  path_provider: ^2.1.6
+  package_info_plus: ^10.2.2
+  url_launcher: ^6.3.3
+  share_plus: ^13.3.1
+
+  # UI
+  google_fonts: ^9.0.0
+  flutter_markdown_plus: ^1.0.12
+  markdown: ^7.3.1
+  highlight: ^0.7.0
+  flutter_animate: ^4.5.2
+
+  # Utilities
+  http: ^1.6.0
+  intl: ^0.20.3
+  uuid: ^4.6.0
+  collection: ^1.19.1
+  characters: ^1.4.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  build_runner: ^2.17.1
+  drift_dev: ^2.35.3
+  mocktail: ^1.0.5
+
+flutter:
+  uses-material-design: true
+  generate: true
+
+  assets:
+    - assets/fonts/
+
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/InterVariable.ttf
+        - asset: assets/fonts/InterVariable-Italic.ttf
+          style: italic
+    - family: InstrumentSerif
+      fonts:
+        - asset: assets/fonts/InstrumentSerif-Regular.ttf
+        - asset: assets/fonts/InstrumentSerif-Italic.ttf
+          style: italic
+    - family: JetBrainsMono
+      fonts:
+        - asset: assets/fonts/JetBrainsMono-Variable.ttf

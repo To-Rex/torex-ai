@@ -1,0 +1,90 @@
+# Changelog
+
+All notable changes to Torex AI are documented here.
+Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [1.1.0] — 2026-11-30
+
+### Added
+- **Deploy** provider preset (`https://api-cdn.deploy.com/api/v1`) with
+  DeepSeek V4.1 Flash 1017, DeepSeek V4.1 Flash and Z.AI GLM 5.3 Flash.
+- Reasoning support: the chain of thought streams into a separate, collapsible
+  block, is persisted with the message and survives a restart.
+- Per-provider `reasoning_effort` (`none` / `low` / `medium` / `high` / `max`),
+  forwarded only to models that advertise it.
+- `errorInsufficientCredit` for Deploy's 405 "organisation paused" response,
+  localized in all three languages.
+- Database migration v1 → v2 adding reasoning columns; covered by a test that
+  upgrades a real legacy file and checks no history is lost.
+
+### Fixed
+- **Base URLs with a version path were corrupted.** `normalizeBase` stripped a
+  trailing `/v1`, so OpenAI requests went to `/chat/completions` instead of
+  `/v1/chat/completions`, and Deploy's `/api/v1` prefix was destroyed. The full
+  path is now preserved and covered by `joinUrl` tests.
+- A `null` query map no longer appends a stray `?` to request URLs.
+
+### Compatibility
+- Every existing provider, key, chat, message, project, folder and setting is
+  preserved by the migration; OpenAI reconnects without changes.
+
+## [1.0.0] — 2026-11-30
+
+First complete release.
+
+### Added
+
+**Providers**
+- OpenAI, Anthropic Claude, Google Gemini, DeepSeek, xAI Grok, Mistral and
+  OpenRouter presets, all editable.
+- Unlimited custom OpenAI-compatible providers.
+- Per-provider base URL, extra headers, model list and request timeout.
+- Keyless support for loopback and LAN servers (Ollama, LM Studio, llama.cpp,
+  vLLM) so local models work without a fake API key.
+- "Test connection" with localized success and failure feedback.
+
+**Chat**
+- Real-time SSE streaming with progressive rendering and an inline caret.
+- Stop mid-answer, keeping the partial reply marked as stopped.
+- Regenerate, edit-and-resend, retry after failure, copy response.
+- Markdown with headings, lists, tables, block quotes, links and rules.
+- Syntax-highlighted, horizontally scrollable code blocks with copy buttons.
+- Automatic scrolling that yields as soon as the reader scrolls up.
+- Per-chat title and system instruction, editable from the details sheet.
+
+**Organisation**
+- Conversation history with pin, archive, rename, move and delete.
+- Projects with emoji, accent colour and instructions applied to every chat.
+- Folders with add/remove from the chat action sheet.
+- Full-text search across titles and message bodies with match highlighting.
+- One-shot deep linking from search and project lists into a conversation.
+
+**Personalisation**
+- Light, Dark, Night (pure black, OLED) and System themes.
+- Four accent palettes: saffron, emerald, indigo, rose.
+- Three text sizes, haptics toggle, timestamps, send-on-Enter, streaming toggle.
+- Temperature and max-token controls with sensible ranges.
+
+**Localization**
+- Uzbek (default), Russian and English, switchable without a restart.
+- 442 translated strings per language, with Uzbek as the runtime fallback.
+- iOS and Android display names localized.
+
+**Data**
+- Local-first SQLite via Drift with indexes tuned for chat lists and search.
+- JSON export of every conversation, shareable via the system sheet.
+- Clear history and reset settings without touching the other store.
+
+**Quality**
+- 101 automated tests: provider dialects, SSE parsing, progressive delivery,
+  cancellation, repositories, settings serialization, failure mapping,
+  conversation grouping, live language/theme switching, widget rendering,
+  and golden screenshots for every main surface.
+- Zero analyzer issues under a strict lint set.
+- Real-socket integration test against a local HTTP server.
+
+### Security
+- API keys stored in Keychain (iOS) / Keystore-backed encryption (Android).
+- Keys never written to SQLite, logs or analytics.
+- `allowBackup=false` on Android so keys stay out of cloud backups.
+- No telemetry; every request goes straight to the chosen provider.

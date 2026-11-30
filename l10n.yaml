@@ -1,0 +1,12 @@
+arb-dir: lib/core/localization/l10n
+template-arb-file: app_uz.arb
+output-localization-file: app_localizations.dart
+output-class: AppLocalizations
+nullable-getter: false
+use-deferred-loading: false
+
+# Uzbek is the product's default and must also be the runtime fallback.
+preferred-supported-locales:
+  - uz
+  - ru
+  - en

@@ -1,0 +1,125 @@
+# Architecture
+
+A short, honest map of how Torex AI is built and why.
+
+## Layers
+
+```
+presentation   widgets, screens, Riverpod notifiers
+     │  depends on ▼
+   domain      pure Dart models + contracts (no Flutter, no Drift)
+     ▲  implemented by
+    data       Drift repositories, HTTP provider clients
+```
+
+The dependency arrow never points back up: `domain` knows nothing about SQLite
+or `http`, and `data` implementations are injected through Riverpod. That is
+what makes the provider clients testable with a stub `http.Client` and the
+repositories testable against an in-memory database.
+
+## Feature modules
+
+| Feature | Owns |
+| --- | --- |
+| `chat` | conversations, messages, streaming runtime, composer |
+| `providers` | provider configs, model list, OpenAI/Anthropic/Gemini clients |
+| `projects` | projects and folders |
+| `search` | full-text search over titles and message bodies |
+| `settings` | preferences, appearance, data export |
+| `onboarding` | first-run language + value pages |
+
+Cross-feature reads go through `core/providers/app_providers.dart` (settings,
+keys, model list) so no feature imports another feature's `presentation` layer
+except to navigate to a screen.
+
+## State
+
+Riverpod 3. Everything persistent is a `StreamProvider` over Drift, so the UI
+is a function of the database — there is no duplicated in-memory copy to keep in
+sync. Ephemeral state (streaming text, in-flight selection) lives in a
+`Notifier` family keyed by chat id.
+
+`chatRuntimeProvider(chatId)` owns:
+
+- the active `CancellationToken`
+- the partial answer shown while streaming
+- the last `AppFailure`
+- the send/stop lifecycle
+
+When the notifier is disposed (screen closed), the token is cancelled and the
+partial answer is persisted as `MessageState.stopped`.
+
+## Database
+
+SQLite via Drift, schema version 1.
+
+| Table | Notes |
+| --- | --- |
+| `providers` | config only — credentials live in the keychain |
+| `projects`, `folders` | light grouping tables |
+| `chats` | `last_message_at` drives list ordering; `pinned` sorts first |
+| `messages` | `sort_index` gives a stable order independent of timestamps |
+| `settings` | key/value, written as one map per save |
+
+Indexes: `(chat_id, sort_index)`, `(last_message_at)`, `(project_id)`,
+`(content)` for LIKE search. `foreign_keys` is enabled on every open so
+deleting a chat cascades to its messages.
+
+## Streaming
+
+`BaseHttpProvider` is the only place that knows about SSE. It:
+
+1. opens a streamed request with a per-provider timeout,
+2. decodes UTF-8 incrementally and feeds lines to `SseParser`,
+3. races each read against the cancellation token so **stop releases the socket
+   immediately** instead of waiting for the next byte,
+4. falls back to a single buffered JSON document for gateways that do not
+   stream,
+5. maps every failure (status code, socket, timeout, in-band error) to an
+   `AppFailure` kind.
+
+Each provider subclass only implements four things: URL, headers, request body
+and how to read one event.
+
+### Reasoning traces
+
+Reasoning models (Deploy's DeepSeek, and any gateway that follows the same
+convention) send their chain of thought as `choices[0].delta.reasoning_content`
+alongside — not inside — `delta.content`. `StreamDelta` therefore carries
+`content` and `reasoning` separately, and `ChatRuntime` keeps two buffers so a
+stop mid-thinking still saves what arrived.
+
+The trace is stored in `messages.reasoning_content` with its own token estimate
+and rendered by `ReasoningBlock`: collapsed while the answer streams, expandable
+afterwards. It is never concatenated into the answer body, so copy, share and
+export all see exactly the text the user received as a reply.
+
+`reasoning_effort` is forwarded only when the selected provider declares support
+(`ProviderConfig.supportsReasoning`) and a level is configured, so standard
+OpenAI requests remain byte-for-byte unchanged.
+
+## Errors
+
+`AppFailure` carries a `FailureKind`, never a user-facing string. The
+presentation layer maps the kind onto a localized message
+(`localizeFailure`). This keeps the data layer locale-free and guarantees no
+English error text leaks into the Uzbek UI.
+
+## Theming
+
+`Palette` is a `ThemeExtension` with four complete palettes (light, dark, night)
+and four accents. Widgets read `context.palette`, never hard-coded colors, so
+theme switching is a single state change and every surface repaints through
+`AnimatedTheme` in 320 ms.
+
+Night mode uses pure black backgrounds and a brighter accent for OLED panels
+while keeping contrast within WCAG AA for body copy.
+
+## Localization
+
+Uzbek is the template ARB and the preferred locale, so a missing Russian or
+English string falls back to Uzbek rather than English. `test/unit/arb_completeness_test.dart`
+fails the build if a key, placeholder or ICU variable drifts between locales.
+
+Uzbek Latin uses typographic apostrophes (`o‘`, `g‘`), and the bundled Inter
+variable font covers the full Uzbek character set, including `ʻ` and `’`.

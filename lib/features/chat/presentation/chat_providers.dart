@@ -1,0 +1,541 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:uuid/uuid.dart';
+
+import '../../../core/errors/failure.dart';
+import '../../../core/providers/app_providers.dart';
+import '../../../core/utils/text_utils.dart';
+import '../../projects/data/project_repository.dart';
+import '../../providers/data/provider_clients.dart';
+import '../../providers/domain/provider_contract.dart';
+import '../../providers/domain/provider_models.dart';
+import '../data/chat_repository.dart';
+import '../domain/chat_models.dart';
+
+final chatRepositoryProvider = Provider<ChatRepository>((ref) {
+  return ChatRepository(ref.watch(databaseProvider));
+});
+
+/// Injectable so tests can swap the transport without touching the network.
+final providerClientFactoryProvider = Provider<ProviderClientFactory>((ref) {
+  return ProviderClientFactory();
+});
+
+final chatSummariesProvider = StreamProvider<List<ChatSummary>>((ref) {
+  return ref.watch(chatRepositoryProvider).watchSummaries();
+});
+
+final archivedChatsProvider = StreamProvider<List<ChatSummary>>((ref) {
+  return ref.watch(chatRepositoryProvider).watchSummaries(includeArchived: true).map(
+    (all) => all.where((c) => c.archived).toList(),
+  );
+});
+
+final chatProvider = StreamProvider.family<Chat?, String>((ref, chatId) {
+  return ref.watch(chatRepositoryProvider).watchChat(chatId);
+});
+
+final messagesProvider =
+    StreamProvider.family<List<ChatMessageEntity>, String>((ref, chatId) {
+      return ref.watch(chatRepositoryProvider).watchMessages(chatId);
+    });
+
+final projectRepositoryProvider = Provider<ProjectRepository>((ref) {
+  return ProjectRepository(ref.watch(databaseProvider));
+});
+
+final projectProvider = StreamProvider.family<Project?, String>((ref, id) {
+  return ref.watch(projectRepositoryProvider).watchProjects().map(
+    (projects) => projects.where((p) => p.id == id).firstOrNull,
+  );
+});
+
+/// Runtime state for one open conversation.
+class ChatRuntime {
+  const ChatRuntime({
+    this.streamingMessageId,
+    this.streamingContent = '',
+    this.streamingReasoning = '',
+    this.isSending = false,
+    this.lastFailure,
+    this.lastSentAt,
+  });
+
+  final String? streamingMessageId;
+  final String streamingContent;
+
+  /// Chain-of-thought received so far for the in-flight answer.
+  final String streamingReasoning;
+  final bool isSending;
+  final AppFailure? lastFailure;
+  final DateTime? lastSentAt;
+
+  bool get isStreaming => streamingMessageId != null;
+
+  /// True while the model is still thinking and has produced no answer yet.
+  bool get isThinking =>
+      isStreaming && streamingContent.isEmpty && streamingReasoning.isNotEmpty;
+
+  ChatRuntime copyWith({
+    String? streamingMessageId,
+    String? streamingContent,
+    String? streamingReasoning,
+    bool? isSending,
+    AppFailure? lastFailure,
+    DateTime? lastSentAt,
+    bool clearStreaming = false,
+    bool clearFailure = false,
+  }) {
+    return ChatRuntime(
+      streamingMessageId: clearStreaming
+          ? null
+          : (streamingMessageId ?? this.streamingMessageId),
+      streamingContent: clearStreaming
+          ? ''
+          : (streamingContent ?? this.streamingContent),
+      streamingReasoning: clearStreaming
+          ? ''
+          : (streamingReasoning ?? this.streamingReasoning),
+      isSending: isSending ?? this.isSending,
+      lastFailure: clearFailure ? null : (lastFailure ?? this.lastFailure),
+      lastSentAt: lastSentAt ?? this.lastSentAt,
+    );
+  }
+}
+
+final chatRuntimeProvider =
+    NotifierProvider.family<ChatRuntimeController, ChatRuntime, String>(
+      ChatRuntimeController.new,
+    );
+
+class ChatRuntimeController extends Notifier<ChatRuntime> {
+  ChatRuntimeController(this.chatId);
+
+  final String chatId;
+  CancellationToken? _token;
+
+  ChatRepository get _repo => ref.read(chatRepositoryProvider);
+
+  @override
+  ChatRuntime build() {
+    ref.onDispose(() {
+      _token?.cancel();
+      _token?.dispose();
+    });
+    return const ChatRuntime();
+  }
+
+  Future<void> send(String text, {ModelRefLite? model}) async {
+    final content = text.trim();
+    if (content.isEmpty || state.isSending) return;
+
+    final selection = model ?? ref.read(activeModelProvider);
+    final chat = await _repo.getChat(chatId);
+    if (chat == null) return;
+
+    final existing = await _repo.messages(chatId);
+    final isFirst = existing.where((m) => m.isUser).isEmpty;
+
+    await _repo.appendMessage(
+      chatId: chatId,
+      role: MessageRole.user,
+      content: content,
+    );
+
+    if (isFirst && chat.title.trim().isEmpty) {
+      final title = deriveChatTitle(content);
+      if (title.isNotEmpty) {
+        await _repo.updateMeta(chatId, title: title);
+      }
+    }
+
+    await _generate(chat: chat, selection: selection);
+  }
+
+  /// Regenerates the last assistant turn.
+  Future<void> regenerate() async {
+    if (state.isSending) return;
+    final messages = await _repo.messages(chatId);
+    if (messages.isEmpty) return;
+    final lastUserIndex = messages.lastIndexWhere((m) => m.isUser);
+    if (lastUserIndex < 0) return;
+
+    for (final message in messages.skip(lastUserIndex + 1)) {
+      await _repo.deleteMessage(message.id);
+    }
+
+    final chat = await _repo.getChat(chatId);
+    if (chat == null) return;
+    final selection = ref.read(activeModelProvider);
+    await _generate(chat: chat, selection: selection);
+  }
+
+  /// Replaces a user message and regenerates everything after it.
+  Future<void> editAndResend(String messageId, String newText) async {
+    if (state.isSending) return;
+    final content = newText.trim();
+    if (content.isEmpty) return;
+    final messages = await _repo.messages(chatId);
+    final target = messages.where((m) => m.id == messageId).firstOrNull;
+    if (target == null) return;
+
+    await _repo.truncateFrom(chatId, target.sortIndex);
+    await _repo.appendMessage(
+      chatId: chatId,
+      role: MessageRole.user,
+      content: content,
+    );
+    final chat = await _repo.getChat(chatId);
+    if (chat == null) return;
+    await _generate(chat: chat, selection: ref.read(activeModelProvider));
+  }
+
+  Future<void> retry() async {
+    if (state.isSending) return;
+    final messages = await _repo.messages(chatId);
+    if (messages.isEmpty) return;
+    final last = messages.last;
+    if (last.isAssistant && last.isFailed) {
+      await _repo.deleteMessage(last.id);
+    }
+    final chat = await _repo.getChat(chatId);
+    if (chat == null) return;
+    await _generate(chat: chat, selection: ref.read(activeModelProvider));
+  }
+
+  void stop() {
+    _token?.cancel();
+    state = state.copyWith(isSending: false);
+  }
+
+  void clearFailure() => state = state.copyWith(clearFailure: true);
+
+  Future<void> _generate({
+    required Chat chat,
+    required ModelRefLite? selection,
+  }) async {
+    final settings = ref.read(appSettingsProvider);
+    // Read straight from storage: a chat can be sent from a screen that does
+    // not render the provider list, in which case the stream has no value yet.
+    final providers = await ref.read(providerRepositoryProvider).all();
+    final keys = ref.read(providerKeysProvider);
+
+    final resolved = _resolveSelection(selection, providers, chat);
+    if (resolved == null) {
+      state = state.copyWith(
+        isSending: false,
+        lastFailure: const AppFailure(FailureKind.noModels),
+      );
+      return;
+    }
+
+    final config = resolved.config;
+    final modelId = resolved.modelId;
+
+    final key = keys[config.id] ?? '';
+    if (!config.enabled) {
+      state = state.copyWith(
+        isSending: false,
+        lastFailure: const AppFailure(FailureKind.providerDisabled),
+      );
+      return;
+    }
+    if (key.isEmpty && !config.allowsKeylessRequests) {
+      state = state.copyWith(
+        isSending: false,
+        lastFailure: const AppFailure(FailureKind.noApiKey),
+      );
+      return;
+    }
+
+    final history = await _repo.messages(chatId);
+    final systemPrompt = await _systemPromptFor(chat, settings.systemPrompt);
+
+    final placeholder = await _repo.appendMessage(
+      chatId: chatId,
+      role: MessageRole.assistant,
+      content: '',
+      modelId: modelId,
+      providerId: config.id,
+      state: MessageState.streaming,
+    );
+
+    // Keep the conversation record pointing at the model actually used.
+    if (chat.modelId != modelId || chat.providerId != config.id) {
+      await _repo.updateMeta(
+        chatId,
+        modelId: modelId,
+        providerId: config.id,
+      );
+    }
+
+    final token = CancellationToken();
+    _token = token;
+    state = ChatRuntime(
+      streamingMessageId: placeholder.id,
+      streamingContent: '',
+      isSending: true,
+      lastSentAt: DateTime.now(),
+    );
+
+    final buffer = StringBuffer();
+    final client = ref.read(providerClientFactoryProvider).create(config.kind);
+    final connection = config.connection(
+      apiKey: key,
+      hasKey: key.isNotEmpty,
+    );
+
+    final request = CompletionRequest(
+      model: modelId,
+      messages: [
+        if (systemPrompt.trim().isNotEmpty)
+          ChatMessage(role: ChatRole.system, content: systemPrompt),
+        for (final m in history)
+          if (m.content.trim().isNotEmpty) m.toCompletionMessage(),
+      ],
+      temperature: settings.temperature,
+      maxTokens: settings.maxTokens,
+      reasoningEffort: config.supportsReasoning
+          ? config.reasoningEffort?.wire
+          : null,
+    );
+
+    final reasoningBuffer = StringBuffer();
+    var lastFlush = DateTime.now();
+    try {
+      await for (final delta in client.stream(
+        request: request,
+        connection: connection,
+        token: token,
+      )) {
+        if (token.isCancelled) break;
+        if (delta.reasoning != null && delta.reasoning!.isNotEmpty) {
+          reasoningBuffer.write(delta.reasoning);
+          state = state.copyWith(streamingReasoning: reasoningBuffer.toString());
+        }
+        if (delta.content != null && delta.content!.isNotEmpty) {
+          buffer.write(delta.content);
+          state = state.copyWith(streamingContent: buffer.toString());
+          // Persist periodically so a crash does not lose the whole answer.
+          final now = DateTime.now();
+          if (now.difference(lastFlush) > const Duration(milliseconds: 700)) {
+            lastFlush = now;
+            unawaited(
+              _repo.setMessageContent(
+                placeholder.id,
+                buffer.toString(),
+                state: MessageState.streaming,
+                reasoningContent: reasoningBuffer.isEmpty
+                    ? null
+                    : reasoningBuffer.toString(),
+              ),
+            );
+          }
+        }
+      }
+
+      final content = buffer.toString().trim();
+      final reasoning = reasoningBuffer.toString().trim();
+      final stopped = token.isCancelled;
+      await _repo.setMessageContent(
+        placeholder.id,
+        content,
+        state: stopped ? MessageState.stopped : MessageState.complete,
+        tokenCount: estimateTokens(content),
+        reasoningContent: reasoning.isEmpty ? null : reasoning,
+        reasoningTokens: reasoning.isEmpty ? null : estimateTokens(reasoning),
+      );
+      if (stopped && content.isEmpty) {
+        await _repo.deleteMessage(placeholder.id);
+      }
+      state = const ChatRuntime();
+    } on Object catch (error) {
+      final failure = error is AppFailure ? error : error.toFailure();
+      final partial = buffer.toString().trim();
+      if (failure.kind == FailureKind.cancelled) {
+        final partialReasoning = reasoningBuffer.toString().trim();
+        await _repo.setMessageContent(
+          placeholder.id,
+          partial,
+          state: MessageState.stopped,
+          tokenCount: estimateTokens(partial),
+          reasoningContent: partialReasoning.isEmpty ? null : partialReasoning,
+          reasoningTokens: partialReasoning.isEmpty
+              ? null
+              : estimateTokens(partialReasoning),
+        );
+        if (partial.isEmpty) await _repo.deleteMessage(placeholder.id);
+        state = const ChatRuntime();
+      } else {
+        final partialReasoning = reasoningBuffer.toString().trim();
+        await _repo.setMessageContent(
+          placeholder.id,
+          partial,
+          state: MessageState.failed,
+          errorKind: failure.kind.name,
+          reasoningContent: partialReasoning.isEmpty ? null : partialReasoning,
+        );
+        state = ChatRuntime(isSending: false, lastFailure: failure);
+      }
+    } finally {
+      if (client is BaseHttpProvider) client.dispose();
+      token.dispose();
+      if (identical(_token, token)) _token = null;
+    }
+  }
+
+  Future<String> _systemPromptFor(Chat chat, String fallback) async {
+    final parts = <String>[];
+    if (chat.systemPrompt.trim().isNotEmpty) parts.add(chat.systemPrompt.trim());
+    final projectId = chat.projectId;
+    if (projectId != null) {
+      final project = await ref.read(projectRepositoryProvider).get(projectId);
+      if (project != null && project.instructions.trim().isNotEmpty) {
+        parts.add(project.instructions.trim());
+      }
+    }
+    if (parts.isEmpty) parts.add(fallback);
+    return parts.join('\n\n');
+  }
+
+  _Resolved? _resolveSelection(
+    ModelRefLite? selection,
+    List<ProviderConfig> providers,
+    Chat chat,
+  ) {
+    ProviderConfig? find(String? id) =>
+        providers.where((p) => p.id == id).firstOrNull;
+
+    if (selection != null) {
+      final p = find(selection.providerId);
+      if (p != null) return _Resolved(p, selection.modelId);
+    }
+    final fromChat = find(chat.providerId);
+    if (fromChat != null && fromChat.models.any((m) => m.id == chat.modelId)) {
+      return _Resolved(fromChat, chat.modelId);
+    }
+    for (final p in providers) {
+      if (p.enabled && p.models.isNotEmpty) {
+        return _Resolved(p, p.models.first.id);
+      }
+    }
+    if (providers.isNotEmpty && providers.first.models.isNotEmpty) {
+      return _Resolved(providers.first, providers.first.models.first.id);
+    }
+    return null;
+  }
+}
+
+class _Resolved {
+  const _Resolved(this.config, this.modelId);
+  final ProviderConfig config;
+  final String modelId;
+}
+
+int estimateTokens(String text) {
+  if (text.isEmpty) return 0;
+  return (text.length / 3.8).ceil();
+}
+
+/// The model used for the next message. Falls back to the app default, then to
+/// the first configured provider/model.
+final activeModelProvider = NotifierProvider<ActiveModelController, ModelRefLite?>(
+  ActiveModelController.new,
+);
+
+class ActiveModelController extends Notifier<ModelRefLite?> {
+  @override
+  ModelRefLite? build() {
+    final settings = ref.watch(appSettingsProvider);
+    final models = ref.watch(availableModelsProvider);
+
+    final preferred = models.where(
+      (m) =>
+          m.providerId == settings.defaultProviderId &&
+          m.modelId == settings.defaultModelId,
+    );
+    if (preferred.isNotEmpty) return preferred.first;
+
+    final ready = models.where((m) => m.isReady);
+    if (ready.isNotEmpty) return ready.first;
+    if (models.isNotEmpty) return models.first;
+    return null;
+  }
+
+  Future<void> select(ModelRefLite model) async {
+    await ref.read(appSettingsProvider.notifier).update(
+      (s) => s.copyWith(
+        defaultProviderId: model.providerId,
+        defaultModelId: model.modelId,
+      ),
+    );
+  }
+}
+
+/// Chat list grouped by recency for the home sidebar.
+class ChatGroups {
+  const ChatGroups({
+    required this.pinned,
+    required this.today,
+    required this.yesterday,
+    required this.previous,
+  });
+
+  final List<ChatSummary> pinned;
+  final List<ChatSummary> today;
+  final List<ChatSummary> yesterday;
+  final List<ChatSummary> previous;
+
+  bool get isEmpty =>
+      pinned.isEmpty && today.isEmpty && yesterday.isEmpty && previous.isEmpty;
+}
+
+ChatGroups groupChats(List<ChatSummary> chats, DateTime now) {
+  final pinned = <ChatSummary>[];
+  final today = <ChatSummary>[];
+  final yesterday = <ChatSummary>[];
+  final previous = <ChatSummary>[];
+  final startOfToday = DateTime(now.year, now.month, now.day);
+  final startOfYesterday = startOfToday.subtract(const Duration(days: 1));
+
+  for (final chat in chats) {
+    if (chat.pinned && !chat.archived) {
+      pinned.add(chat);
+      continue;
+    }
+    final at = chat.lastMessageAt;
+    if (!at.isBefore(startOfToday)) {
+      today.add(chat);
+    } else if (!at.isBefore(startOfYesterday)) {
+      yesterday.add(chat);
+    } else {
+      previous.add(chat);
+    }
+  }
+  return ChatGroups(
+    pinned: pinned,
+    today: today,
+    yesterday: yesterday,
+    previous: previous,
+  );
+}
+
+/// A one-shot request to open a conversation from anywhere in the app
+/// (search results, project lists, notifications).
+final openChatRequestProvider = NotifierProvider<OpenChatRequest, String?>(
+  OpenChatRequest.new,
+);
+
+class OpenChatRequest extends Notifier<String?> {
+  @override
+  String? build() => null;
+
+  void request(String chatId) => state = chatId;
+
+  void consume() => state = null;
+}
+
+final uuidProvider = Provider<Uuid>((ref) => const Uuid());
+
+String newChatId() => 'chat-${DateTime.now().microsecondsSinceEpoch}';

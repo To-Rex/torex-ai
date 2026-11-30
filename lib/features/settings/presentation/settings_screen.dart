@@ -1,0 +1,715 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:share_plus/share_plus.dart';
+
+import '../../../core/localization/l10n/app_localizations.dart';
+import '../../../core/localization/l10n_ext.dart';
+import '../../../core/providers/app_providers.dart';
+import '../../../core/theme/dimensions.dart';
+import '../../../core/theme/palette.dart';
+import '../../../core/theme/typography.dart';
+import '../../../core/ui/app_sheet.dart';
+import '../../../core/ui/surfaces.dart';
+import '../../chat/presentation/chat_providers.dart';
+import '../../chat/presentation/widgets/model_picker.dart';
+import '../../projects/presentation/folders_screen.dart';
+import '../../providers/presentation/providers_screen.dart';
+import '../domain/app_settings.dart';
+import 'appearance_sheet.dart';
+
+class SettingsScreen extends ConsumerWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final p = context.palette;
+    final settings = ref.watch(appSettingsProvider);
+
+    return Scaffold(
+      appBar: AppBar(
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 18),
+          onPressed: () => Navigator.pop(context),
+        ),
+        title: Text(l10n.settingsTitle),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 40),
+        children: [
+          _SettingsGroup(
+            title: l10n.appearance,
+            children: [
+              _SettingsRow(
+                icon: Icons.brightness_6_outlined,
+                label: l10n.theme,
+                value: _themeLabel(l10n, settings.themeMode),
+                onTap: () => AppearanceSheet.show(context),
+              ),
+              _SettingsRow(
+                icon: Icons.translate_rounded,
+                label: l10n.language,
+                value: _languageLabel(settings.languageCode),
+                onTap: () => _showLanguagePicker(context, ref),
+              ),
+              _SettingsRow(
+                icon: Icons.format_size_rounded,
+                label: l10n.textSize,
+                value: _textSizeLabel(l10n, settings.textSize),
+                onTap: () => _showTextSizePicker(context, ref),
+              ),
+            ],
+          ),
+          _SettingsGroup(
+            title: l10n.settingsProviders,
+            children: [
+              _SettingsRow(
+                icon: Icons.hub_outlined,
+                label: l10n.providers,
+                value: l10n.settingsProvidersSubtitle,
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const ProvidersScreen()),
+                ),
+              ),
+              _SettingsRow(
+                icon: Icons.folder_outlined,
+                label: l10n.foldersTitle,
+                value: l10n.emptyFoldersBody,
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const FoldersScreen()),
+                ),
+              ),
+              _SettingsRow(
+                icon: Icons.memory_rounded,
+                label: l10n.currentModel,
+                value: ref.watch(activeModelProvider)?.displayLabel ?? '-',
+                onTap: () => ModelPickerSheet.show(context),
+              ),
+            ],
+          ),
+          _SettingsGroup(
+            title: l10n.settingsChat,
+            children: [
+              _SwitchRow(
+                icon: Icons.bolt_outlined,
+                label: l10n.settingsStreaming,
+                subtitle: l10n.settingsStreamingSubtitle,
+                value: settings.streaming,
+                onChanged: (v) => ref
+                    .read(appSettingsProvider.notifier)
+                    .update((s) => s.copyWith(streaming: v)),
+              ),
+              _SwitchRow(
+                icon: Icons.timer_outlined,
+                label: l10n.settingsShowTimestamps,
+                subtitle: l10n.settingsShowTimestampsSubtitle,
+                value: settings.showTimestamps,
+                onChanged: (v) => ref
+                    .read(appSettingsProvider.notifier)
+                    .update((s) => s.copyWith(showTimestamps: v)),
+              ),
+              _SwitchRow(
+                icon: Icons.vibration_rounded,
+                label: l10n.settingsHaptics,
+                subtitle: l10n.settingsHapticsSubtitle,
+                value: settings.haptics,
+                onChanged: (v) {
+                  if (v) HapticFeedback.lightImpact();
+                  ref
+                      .read(appSettingsProvider.notifier)
+                      .update((s) => s.copyWith(haptics: v));
+                },
+              ),
+              _SliderRow(
+                icon: Icons.thermostat_rounded,
+                label: l10n.settingsTemperature,
+                subtitle: l10n.settingsTemperatureSubtitle,
+                value: settings.temperature,
+                min: 0,
+                max: 2,
+                display: settings.temperature.toStringAsFixed(1),
+                onChanged: (v) => ref
+                    .read(appSettingsProvider.notifier)
+                    .update((s) => s.copyWith(temperature: v)),
+              ),
+              _SliderRow(
+                icon: Icons.short_text_rounded,
+                label: l10n.settingsMaxTokens,
+                subtitle: '',
+                value: settings.maxTokens.toDouble(),
+                min: 256,
+                max: 8192,
+                display: '${settings.maxTokens}',
+                onChanged: (v) => ref
+                    .read(appSettingsProvider.notifier)
+                    .update((s) => s.copyWith(maxTokens: v.round())),
+              ),
+            ],
+          ),
+          _SettingsGroup(
+            title: l10n.settingsData,
+            children: [
+              _SettingsRow(
+                icon: Icons.ios_share_rounded,
+                label: l10n.exportChats,
+                value: l10n.exportChatsSubtitle,
+                onTap: () => _export(context, ref),
+              ),
+              _SettingsRow(
+                icon: Icons.delete_sweep_outlined,
+                label: l10n.clearChats,
+                value: l10n.clearChatsSubtitle,
+                destructive: true,
+                onTap: () => _clearChats(context, ref),
+              ),
+              _SettingsRow(
+                icon: Icons.restart_alt_rounded,
+                label: l10n.settingsReset,
+                value: l10n.settingsResetBody,
+                onTap: () => _reset(context, ref),
+              ),
+            ],
+          ),
+          _SettingsGroup(
+            title: l10n.about,
+            children: [
+              _SettingsRow(
+                icon: Icons.info_outline_rounded,
+                label: l10n.aboutTitle,
+                value: l10n.aboutVersion(_version),
+                onTap: () => _showAbout(context),
+              ),
+              _SettingsRow(
+                icon: Icons.shield_outlined,
+                label: l10n.localOnly,
+                value: l10n.localOnlyBody,
+                onTap: () {},
+              ),
+              _SettingsRow(
+                icon: Icons.mail_outline_rounded,
+                label: l10n.contactSupport,
+                value: l10n.supportEmail,
+                onTap: () => context.showNotice(l10n.supportEmail),
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          Center(
+            child: Column(
+              children: [
+                const BrandMark(size: 32),
+                const SizedBox(height: 10),
+                Text(
+                  l10n.aboutMadeIn,
+                  style: TextStyle(fontSize: 11.5, color: p.inkTertiary),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  static String get _version => '1.0.0';
+
+  String _themeLabel(AppLocalizations l10n, AppThemeMode mode) => switch (mode) {
+    AppThemeMode.light => l10n.themeLight,
+    AppThemeMode.dark => l10n.themeDark,
+    AppThemeMode.night => l10n.themeNight,
+    AppThemeMode.system => l10n.themeSystem,
+  };
+
+  String _languageLabel(String code) => switch (code) {
+    'ru' => 'Русский',
+    'en' => 'English',
+    _ => 'O‘zbekcha',
+  };
+
+  String _textSizeLabel(AppLocalizations l10n, TextSizePreference size) =>
+      switch (size) {
+        TextSizePreference.small => l10n.textSizeSmall,
+        TextSizePreference.normal => l10n.textSizeDefault,
+        TextSizePreference.large => l10n.textSizeLarge,
+      };
+
+  Future<void> _showLanguagePicker(BuildContext context, WidgetRef ref) async {
+    final l10n = context.l10n;
+    final current = ref.read(appSettingsProvider).languageCode;
+    final selected = await AppSheet.show<String>(
+      context,
+      title: l10n.settingsLanguage,
+      subtitle: l10n.settingsLanguageSubtitle,
+      builder: (context) => [
+        SheetTile(
+          icon: Icons.language_rounded,
+          label: l10n.languageUz,
+          subtitle: 'O‘zbek tili',
+          selected: current == 'uz',
+          trailing: current == 'uz'
+              ? Icon(Icons.check_rounded, size: 18, color: context.palette.accent)
+              : null,
+          onTap: () => Navigator.pop(context, 'uz'),
+        ),
+        SheetTile(
+          icon: Icons.language_rounded,
+          label: l10n.languageRu,
+          subtitle: 'Русский язык',
+          selected: current == 'ru',
+          trailing: current == 'ru'
+              ? Icon(Icons.check_rounded, size: 18, color: context.palette.accent)
+              : null,
+          onTap: () => Navigator.pop(context, 'ru'),
+        ),
+        SheetTile(
+          icon: Icons.language_rounded,
+          label: l10n.languageEn,
+          subtitle: 'English',
+          selected: current == 'en',
+          trailing: current == 'en'
+              ? Icon(Icons.check_rounded, size: 18, color: context.palette.accent)
+              : null,
+          onTap: () => Navigator.pop(context, 'en'),
+        ),
+      ],
+    );
+    if (selected != null && context.mounted) {
+      await ref.read(appSettingsProvider.notifier).setLanguage(selected);
+      if (context.mounted) context.showNotice(context.l10n.languageChanged);
+    }
+  }
+
+  Future<void> _showTextSizePicker(BuildContext context, WidgetRef ref) async {
+    final l10n = context.l10n;
+    final current = ref.read(appSettingsProvider).textSize;
+    final selected = await AppSheet.show<TextSizePreference>(
+      context,
+      title: l10n.textSize,
+      builder: (context) => [
+        for (final size in TextSizePreference.values)
+          SheetTile(
+            icon: Icons.format_size_rounded,
+            label: _textSizeLabel(l10n, size),
+            selected: current == size,
+            trailing: current == size
+                ? Icon(Icons.check_rounded, size: 18, color: context.palette.accent)
+                : null,
+            onTap: () => Navigator.pop(context, size),
+          ),
+      ],
+    );
+    if (selected != null && context.mounted) {
+      await ref
+          .read(appSettingsProvider.notifier)
+          .update((s) => s.copyWith(textSize: selected));
+    }
+  }
+
+  Future<void> _export(BuildContext context, WidgetRef ref) async {
+    final l10n = context.l10n;
+    final json = await ref.read(dataExporterProvider).exportJson();
+    if (!context.mounted) return;
+    if (json == null) {
+      context.showNotice(l10n.exportEmpty);
+      return;
+    }
+    await Clipboard.setData(ClipboardData(text: json));
+    if (!context.mounted) return;
+    try {
+      await SharePlus.instance.share(
+        ShareParams(text: json, subject: 'Torex AI export'),
+      );
+    } on Object {
+      if (context.mounted) context.showNotice(l10n.copied);
+    }
+  }
+
+  Future<void> _clearChats(BuildContext context, WidgetRef ref) async {
+    final l10n = context.l10n;
+    final ok = await confirmAction(
+      context,
+      title: l10n.clearChatsTitle,
+      message: l10n.clearChatsBody,
+      confirmLabel: l10n.deleteAll,
+      cancelLabel: l10n.cancel,
+    );
+    if (!ok) return;
+    await ref.read(chatRepositoryProvider).deleteAll();
+    if (context.mounted) context.showNotice(l10n.chatsCleared);
+  }
+
+  Future<void> _reset(BuildContext context, WidgetRef ref) async {
+    final l10n = context.l10n;
+    final ok = await confirmAction(
+      context,
+      title: l10n.settingsResetTitle,
+      message: l10n.settingsResetBody,
+      confirmLabel: l10n.settingsReset,
+      cancelLabel: l10n.cancel,
+    );
+    if (!ok) return;
+    await ref.read(appSettingsProvider.notifier).reset();
+    if (context.mounted) context.showNotice(l10n.settingsResetDone);
+  }
+
+  void _showAbout(BuildContext context) {
+    final l10n = context.l10n;
+    final p = context.palette;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (context) => Container(
+        decoration: BoxDecoration(
+          color: p.surfaceElevated,
+          borderRadius: const BorderRadius.vertical(
+            top: Radius.circular(Radii.xxl),
+          ),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 24, 24, 28),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const BrandMark(size: 44),
+                    const SizedBox(width: 14),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Torex AI',
+                          style: TextStyle(
+                            fontFamily: AppTypography.display,
+                            fontSize: 26,
+                            letterSpacing: -0.4,
+                            color: p.ink,
+                          ),
+                        ),
+                        Text(
+                          l10n.aboutVersion(_version),
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: p.inkTertiary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 18),
+                Text(
+                  l10n.aboutBody,
+                  style: TextStyle(
+                    fontSize: 14,
+                    height: 1.6,
+                    color: p.inkSecondary,
+                  ),
+                ),
+                const SizedBox(height: 18),
+                _AboutLine(
+                  icon: Icons.shield_outlined,
+                  text: l10n.aboutPrivacy,
+                ),
+                const _AboutLine(
+                  icon: Icons.code_rounded,
+                  text: 'Flutter · Drift · Riverpod',
+                ),
+                _AboutLine(
+                  icon: Icons.favorite_outline,
+                  text: l10n.aboutMadeIn,
+                ),
+                const SizedBox(height: 16),
+                OutlinedButton(
+                  onPressed: () => showLicensePage(
+                    context: context,
+                    applicationName: 'Torex AI',
+                    applicationVersion: _version,
+                  ),
+                  child: Text(l10n.aboutLicenses),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AboutLine extends StatelessWidget {
+  const _AboutLine({required this.icon, required this.text});
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 9),
+      child: Row(
+        children: [
+          Icon(icon, size: 15, color: p.inkTertiary),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(fontSize: 12.5, color: p.inkSecondary),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SettingsGroup extends StatelessWidget {
+  const _SettingsGroup({required this.title, required this.children});
+
+  final String title;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 22),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
+            child: Text(
+              title.toUpperCase(),
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.9,
+                color: p.inkTertiary,
+              ),
+            ),
+          ),
+          Container(
+            decoration: BoxDecoration(
+              color: p.surface,
+              borderRadius: BorderRadius.circular(Radii.md),
+              border: Border.all(color: p.hairline),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(children: children),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SettingsRow extends StatelessWidget {
+  const _SettingsRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.onTap,
+    this.destructive = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+  final VoidCallback onTap;
+  final bool destructive;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+          child: Row(
+            children: [
+              Icon(
+                icon,
+                size: 18,
+                color: destructive ? p.danger : p.inkSecondary,
+              ),
+              const SizedBox(width: 13),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w500,
+                        color: destructive ? p.danger : p.ink,
+                      ),
+                    ),
+                    if (value.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        value,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: p.inkTertiary,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 17,
+                color: p.hairlineStrong,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SwitchRow extends StatelessWidget {
+  const _SwitchRow({
+    required this.icon,
+    required this.label,
+    required this.subtitle,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final IconData icon;
+  final String label;
+  final String subtitle;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: p.inkSecondary),
+          const SizedBox(width: 13),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w500,
+                    color: p.ink,
+                  ),
+                ),
+                if (subtitle.isNotEmpty) ...[
+                  const SizedBox(height: 1),
+                  Text(
+                    subtitle,
+                    style: TextStyle(fontSize: 11.5, color: p.inkTertiary),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          Transform.scale(
+            scale: 0.82,
+            child: Switch(value: value, onChanged: onChanged),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SliderRow extends StatelessWidget {
+  const _SliderRow({
+    required this.icon,
+    required this.label,
+    required this.subtitle,
+    required this.value,
+    required this.min,
+    required this.max,
+    required this.display,
+    required this.onChanged,
+  });
+
+  final IconData icon;
+  final String label;
+  final String subtitle;
+  final double value;
+  final double min;
+  final double max;
+  final String display;
+  final ValueChanged<double> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 4),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 18, color: p.inkSecondary),
+              const SizedBox(width: 13),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w500,
+                        color: p.ink,
+                      ),
+                    ),
+                    if (subtitle.isNotEmpty) ...[
+                      const SizedBox(height: 1),
+                      Text(
+                        subtitle,
+                        style: TextStyle(fontSize: 11.5, color: p.inkTertiary),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              Text(
+                display,
+                style: TextStyle(
+                  fontFamily: AppTypography.mono,
+                  fontSize: 12.5,
+                  color: p.inkSecondary,
+                ),
+              ),
+            ],
+          ),
+          Slider(
+            value: value.clamp(min, max),
+            min: min,
+            max: max,
+            onChanged: onChanged,
+          ),
+        ],
+      ),
+    );
+  }
+}

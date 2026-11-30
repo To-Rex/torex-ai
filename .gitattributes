@@ -1,0 +1,13 @@
+# Keep golden screenshots byte-identical across platforms and checkouts.
+*.png binary
+*.ttf binary
+*.otf binary
+
+# Normalize line endings so generator output does not churn.
+*.dart text eol=lf
+*.yaml text eol=lf
+*.md text eol=lf
+*.arb text eol=lf
+
+# Xcode and Gradle files are platform-local; avoid diff noise.
+ios/Runner.xcodeproj/project.pbxproj text merge=union

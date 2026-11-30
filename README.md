@@ -1,0 +1,217 @@
+# Torex AI
+
+> Ko‘p provayderli, local-first AI ish maydoni — iOS va Android uchun Flutter’da.
+
+Torex AI — bu bir joyda OpenAI, Claude, Gemini, DeepSeek, Grok va o‘zingizning
+OpenAI-mos serveringiz bilan ishlash imkonini beruvchi, to‘liq mahalliy (offline-first)
+ish stoli. Login, obuna yoki majburiy backend yo‘q: suhbatlar qurilmada qoladi,
+API kalitlar esa Keychain / Keystore ichida shifrlanadi.
+
+<p align="center">
+  <em>O‘zbekcha · Русский · English</em>
+</p>
+
+---
+
+## Imkoniyatlar
+
+| Soha | Tafsilot |
+| --- | --- |
+| **Provayderlar** | **Deploy** (DeepSeek V4.1 Flash 1017, GLM 5.3 Flash), OpenAI, Anthropic Claude, Google Gemini, DeepSeek, xAI Grok, Mistral, OpenRouter + cheksiz moslashtirilgan OpenAI-mos provayderlar |
+| **Konfiguratsiya** | API kalit, asosiy URL, qo‘shimcha sarlavhalar, model ro‘yxati, so‘rov vaqti |
+| **Streaming** | SSE orqali real vaqtda javob, to‘xtatish tugmasi, qayta yaratish |
+| **Fikrlash (reasoning)** | Deploy kabi modellarning ichki fikrlash zanjiri alohida yig‘iladigan blokda, darajani tanlash (`none`…`max`) |
+| **Markdown** | Sarlavhalar, ro‘yxatlar, jadvallar, iqtiboslar, havolalar, sintaksis rangli kod bloklari, nusxalash |
+| **Suhbatlar** | Tarix, loyihalar, jildlar, qidiruv, qadash, arxivlash, ko‘chirish, nom o‘zgartirish |
+| **Maxfiylik** | Local-first (Drift/SQLite), kalitlar platforma keychain’ida, telemetriya yo‘q |
+| **Lokalizatsiya** | O‘zbekcha (standart), Русский, English — qayta ishga tushirmasdan almashadi |
+| **Mavzular** | Light, Dark, Night (OLED), System — silliq o‘tishlar, doimiy saqlash |
+| **Dizayn** | Instrument Serif + Inter + JetBrains Mono, iliq za’faron aksent, aurora fonlar |
+
+---
+
+## Arxitektura
+
+Feature-first + Clean Architecture. Har bir funksiya o‘z `domain`, `data` va
+`presentation` qatlamlariga ega; `core` esa umumiy infratuzilmani saqlaydi.
+
+```
+lib/
+├── app/                     # Ildiz widget, mavzu/lokalizatsiya ulanishi
+├── core/
+│   ├── database/            # Drift jadvallar va AppDatabase
+│   ├── errors/              # AppFailure taksonomiyasi
+│   ├── localization/        # ARB fayllar + generatsiya qilingan AppLocalizations
+│   ├── providers/           # Global Riverpod provayderlari, bootstrap
+│   ├── security/            # SecureKeyStore (Keychain / Keystore)
+│   ├── theme/               # Palette, AppTheme, tipografiya, o‘lchamlar
+│   ├── ui/                  # Qayta ishlatiladigan komponentlar
+│   └── utils/
+└── features/
+    ├── chat/                # domain (Chat, Message) · data · presentation
+    ├── onboarding/
+    ├── projects/            # loyihalar va jildlar
+    ├── providers/           # provayderlar, klientlar, sozlamalar
+    ├── search/
+    └── settings/
+```
+
+### Qatlamlar
+
+- **domain** — sof Dart modellari va shartnomalar (`AiProviderClient`, `Chat`, `AppSettings`).
+  Hech qanday Flutter yoki ma’lumotlar bazasi importi yo‘q.
+- **data** — Drift repozitoriylari va HTTP klientlari. Xatolar `AppFailure` ga
+  aylantiriladi, shuning uchun UI hech qachon xom exception ko‘rmaydi.
+- **presentation** — Riverpod `Notifier`/`StreamProvider` va widgetlar.
+
+### Holat boshqaruvi
+
+| Provayder | Vazifa |
+| --- | --- |
+| `appSettingsProvider` | Mavzu, til, shrift, chat parametrlari (Drift’da saqlanadi) |
+| `providersProvider` | Provayderlar ro‘yxati (jonli stream) |
+| `providerKeysProvider` | Xotiradagi kalitlar xaritasi (kalit mavjudligini tez tekshirish) |
+| `chatSummariesProvider` | Suhbatlar ro‘yxati |
+| `messagesProvider(chatId)` | Bitta suhbat xabarlari (jonli stream) |
+| `chatRuntimeProvider(chatId)` | Streaming holati, bekor qilish, xatolar |
+| `activeModelProvider` | Joriy model tanlovi |
+
+### Ma’lumotlar bazasi
+
+Drift + SQLite, WAL va `shareAcrossIsolates`. Indekslar `messages(chat_id, sort_index)`,
+`chats(last_message_at)`, `chats(project_id)` va `messages(content)` ustida —
+qidiruv va ro‘yxatlar tez ishlaydi.
+
+---
+
+## Provayder arxitekturasi
+
+Yangi provayder qo‘shish uchun `AiProviderClient` ni amalga oshirish kifoya:
+
+```dart
+class MyClient extends BaseHttpProvider {
+  @override
+  String get completionPath => '/v1/complete';
+
+  @override
+  Map<String, String> buildHeaders(ProviderConnection c) => {
+    'Authorization': 'Bearer ${c.apiKey}',
+  };
+
+  @override
+  Object bodyFor(CompletionRequest r, ProviderConnection c) => r.toJson();
+
+  @override
+  StreamDelta? decodeEvent(Map<String, dynamic> json) =>
+      StreamDelta(content: json['text'] as String?);
+}
+```
+
+`BaseHttpProvider` SSE tahlili, bekor qilish, timeout va HTTP xatolarini
+`AppFailure` ga aylantirishni o‘z zimmasiga oladi.
+
+### Deploy
+
+[Deploy](https://deploy.com) — ochiq frontier modellarni OpenAI-mos API orqali
+beruvchi servis. Sozlamalarda tayyor holda keladi:
+
+| Maydon | Qiymat |
+| --- | --- |
+| Provayder | Deploy |
+| Baza URL | `https://api-cdn.deploy.com/api/v1` |
+| Model | `deepseek-ai/deepseek-v4.1-flash-1017` |
+| Kalit | [portal.deploy.com](https://portal.deploy.com/?api_keys=1) dan |
+
+Deploy fikrlashni `reasoning_content` orqali oqim bilan yuboradi; ilova uni
+javobdan ajratib, yig‘iladigan «Fikrlash jarayoni» blokida ko‘rsatadi.
+`reasoning_effort` (`none`, `low`, `high`, `max`) provayder sozlamalarida
+tanlanadi va faqat qo‘llab-quvvatlaydigan modellarga yuboriladi.
+
+Qo‘llab-quvvatlanadigan dialektlar:
+
+- **OpenAI / Deploy** — `/chat/completions`, `choices[0].delta.content` va
+  `reasoning_content`. Deploy `/api/v1` prefiksi bilan ishlaydi; baza URL
+  oxirigacha saqlanadi.
+- **Anthropic** — `/messages`, `content_block_delta`, `anthropic-version` sarlavhasi
+- **Gemini** — `:streamGenerateContent?alt=sse`, `candidates[].content.parts[].text`
+- **Custom** — istalgan OpenAI-mos endpoint
+
+---
+
+## Hujjatlar
+
+| Fayl | Mazmuni |
+| --- | --- |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Qatlamlar, holat, ma’lumotlar bazasi, streaming |
+| [docs/ADDING_A_PROVIDER.md](docs/ADDING_A_PROVIDER.md) | Yangi provayder qo‘shish (3 yo‘l) |
+| [docs/DESIGN.md](docs/DESIGN.md) | Rang, tipografiya, komponentlar, a11y |
+| [docs/SECURITY.md](docs/SECURITY.md) | Kalitlar, tarmoq, ma’lumotlar himoyasi |
+| [docs/QA_CHECKLIST.md](docs/QA_CHECKLIST.md) | Qo‘lda tekshirish ro‘yxati |
+| [CHANGELOG.md](CHANGELOG.md) | Versiya tarixi |
+
+## Ishga tushirish
+
+```bash
+flutter pub get
+dart run build_runner build          # Drift kodini generatsiya qilish
+flutter gen-l10n                     # Tarjimalarni generatsiya qilish
+
+flutter run                          # qurilmada
+flutter test                         # barcha testlar
+flutter build ipa --release          # iOS
+flutter build appbundle --release    # Android
+```
+
+Talablar: Flutter 3.35+, Dart 3.9+, Xcode 16+ / Android SDK 23+.
+
+### Testlar
+
+```bash
+flutter test                                       # 101 test
+flutter test test/screenshots_test.dart --update-goldens
+flutter test tool/generate_icons_test.dart         # launcher ikonkalari
+flutter test tool/generate_launch_image_test.dart  # splash tasviri
+```
+
+Qamrov:
+
+- **data** — SSE tahlili, OpenAI/Anthropic/Gemini dialektlari, progressiv
+  yetkazish, bekor qilish, HTTP xato xaritasi, haqiqiy socket orqali lokal server
+- **repositories** — CRUD, kaskad o‘chirish, qidiruv, loyiha ajratish, sozlama
+  seriyalashtirish
+- **integration** — to‘liq send → stream → persist oqimi, stop, regenerate,
+  edit-and-resend, kalit yo‘qligi, til/mavzu almashinuvi
+- **widget/golden** — har bir asosiy ekran uch mavzuda va uch tilda
+- **localization** — uchala ARB kalit/placeholder/ICU izchilligi
+
+---
+
+## Lokalizatsiya
+
+Barcha matnlar `lib/core/localization/l10n/*.arb` fayllarida. Yangi satr qo‘shish:
+
+1. Uchala ARB faylga kalit qo‘shing.
+2. `flutter gen-l10n` ni ishga tushiring.
+3. `context.l10n.yangiKalit` orqali foydalaning.
+
+O‘zbek lotin alifbosidagi `o‘`, `g‘`, `ʻ` belgilari Inter shriftida to‘liq
+qo‘llab-quvvatlanadi. Til almashganda `MaterialApp.locale` yangilanadi —
+qayta ishga tushirish talab qilinmaydi.
+
+## Mavzular
+
+`Palette` — `ThemeExtension`, uchta to‘liq palitra (light/dark/night) va to‘rtta
+aksent. `AnimatedTheme` orqali 320 ms silliq o‘tish. Tanlov Drift’dagi `settings`
+jadvalida saqlanadi, shuning uchun sovuq startda ham darhol tiklanadi.
+
+## Xavfsizlik
+
+- API kalitlar `flutter_secure_storage` orqali Keychain (iOS) va Keystore (Android).
+- Kalitlar hech qachon Drift bazasiga yoki loglarga yozilmaydi.
+- `allowBackup=false` (Android) — bulutli zaxira nusxasiga tushmaydi.
+- Barcha so‘rovlar to‘g‘ridan-to‘g‘ri provayderga ketadi; vositachi server yo‘q.
+
+## Litsenziya
+
+Shaxsiy va tijoriy foydalanish uchun. Shriftlar: Inter (OFL), Instrument Serif
+(OFL), JetBrains Mono (OFL).

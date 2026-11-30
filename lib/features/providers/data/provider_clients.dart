@@ -1,0 +1,509 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
+import '../../../core/errors/failure.dart';
+import '../domain/provider_contract.dart';
+import '../domain/provider_models.dart';
+
+/// Shared HTTP plumbing: request building, error mapping and cancellation.
+abstract class BaseHttpProvider implements AiProviderClient {
+  BaseHttpProvider({http.Client? client}) : client = client ?? http.Client();
+
+  final http.Client client;
+
+  Uri buildUri(ProviderConnection c, String path, [Map<String, String>? q]);
+
+  Map<String, String> buildHeaders(ProviderConnection c);
+
+  Object bodyFor(CompletionRequest r, ProviderConnection c);
+
+  /// Translates one provider event into a [StreamDelta].
+  StreamDelta? decodeEvent(Map<String, dynamic> json);
+
+  /// Path used for the non-streaming generate request.
+  String get completionPath;
+
+  /// SSE endpoint for [request].
+  String completionStreamPath(ProviderConnection c, CompletionRequest r) =>
+      completionPath;
+
+  /// Optional query parameters for the streaming request.
+  Map<String, String> streamQuery(ProviderConnection c) => const {};
+
+  /// Builds the request that proves the credentials work.
+  Future<http.Request> buildPingRequest(ProviderConnection c);
+
+  @override
+  Future<void> ping({
+    required ProviderConnection connection,
+    required CancellationToken token,
+  }) async {
+    try {
+      final request = await buildPingRequest(connection);
+      request.headers.addAll(buildHeaders(connection));
+      final sendFuture = client.send(request).timeout(connection.timeout);
+      final response = await Future.any([
+        sendFuture,
+        token.future.then<http.StreamedResponse>(
+          (_) => throw const GenerationCancelled(),
+        ),
+      ]);
+      final body = await response.stream.bytesToString();
+      if (response.statusCode >= 400) {
+        throw failureForStatus(response.statusCode, body: body);
+      }
+    } on GenerationCancelled {
+      throw const AppFailure(FailureKind.cancelled);
+    } on Object catch (e) {
+      if (token.isCancelled) throw const AppFailure(FailureKind.cancelled);
+      throw e.toFailure();
+    }
+  }
+
+  @override
+  Stream<StreamDelta> stream({
+    required CompletionRequest request,
+    required ProviderConnection connection,
+    required CancellationToken token,
+  }) async* {
+    final http.Request req;
+    try {
+      req = http.Request(
+        'POST',
+        buildUri(
+          connection,
+          completionStreamPath(connection, request),
+          streamQuery(connection),
+        ),
+      )
+        ..headers.addAll(buildHeaders(connection))
+        ..body = jsonEncode(bodyFor(request, connection));
+    } on Object catch (e) {
+      throw e.toFailure();
+    }
+
+    http.StreamedResponse response;
+    StreamSubscription<void>? cancelSub;
+    final abort = Completer<http.StreamedResponse>();
+    cancelSub = token.onCancel.listen((_) {
+      if (!abort.isCompleted) {
+        abort.completeError(const GenerationCancelled());
+      }
+    });
+
+    try {
+      response = await Future.any([
+        client.send(req).timeout(connection.timeout),
+        abort.future,
+      ]);
+    } on GenerationCancelled {
+      await cancelSub.cancel();
+      throw const AppFailure(FailureKind.cancelled);
+    } on Object catch (e) {
+      await cancelSub.cancel();
+      throw e.toFailure();
+    }
+
+    if (response.statusCode >= 400) {
+      final body = await response.stream.bytesToString();
+      await cancelSub.cancel();
+      throw failureForStatus(response.statusCode, body: body);
+    }
+
+    final parser = SseParser();
+    var sawEvent = false;
+    final decoded = response.stream
+        .transform(utf8.decoder)
+        .timeout(connection.timeout);
+    final iterator = StreamIterator<String>(decoded);
+
+    // Races the next chunk against cancellation so a stopped generation
+    // releases the socket immediately instead of waiting for more bytes.
+    Future<bool> nextChunk() => Future.any<bool>([
+      iterator.moveNext(),
+      token.future.then<bool>((_) => false),
+    ]);
+
+    try {
+      while (!token.isCancelled) {
+        final hasNext = await nextChunk();
+        if (!hasNext || token.isCancelled) break;
+
+        parser.addChunk(iterator.current);
+        for (final json in parser.drain()) {
+          sawEvent = true;
+          final delta = decodeEvent(json);
+          if (delta != null) yield delta;
+        }
+      }
+
+      if (!token.isCancelled && !sawEvent) {
+        // Fallback for gateways that buffer and return a single JSON document.
+        final whole = parser.tryWholeJson();
+        if (whole != null) {
+          for (final json in <Map<String, dynamic>>[
+            if (!whole.containsKey('__drained__')) whole,
+            ...parser.drain(),
+          ]) {
+            final delta = decodeEvent(json);
+            if (delta != null) yield delta;
+          }
+        }
+      }
+      yield const StreamDelta(done: true);
+    } on Object catch (e) {
+      if (token.isCancelled) {
+        yield const StreamDelta(done: true);
+        return;
+      }
+      throw e.toFailure();
+    } finally {
+      await iterator.cancel();
+      await cancelSub.cancel();
+    }
+  }
+
+  void dispose() => client.close();
+}
+
+// ---------------------------------------------------------------------------
+// OpenAI-compatible
+// ---------------------------------------------------------------------------
+
+/// Speaks the OpenAI chat-completions dialect. Covers OpenAI, DeepSeek, xAI,
+/// Mistral, OpenRouter, Azure-style gateways and any self-hosted server.
+class OpenAiCompatibleClient extends BaseHttpProvider {
+  OpenAiCompatibleClient({super.client});
+
+  @override
+  String get kind => 'openai';
+
+  @override
+  String get completionPath => '/chat/completions';
+
+  @override
+  Uri buildUri(ProviderConnection c, String path, [Map<String, String>? q]) {
+    final uri = Uri.parse(joinUrl(c.baseUrl, path));
+    return q == null || q.isEmpty ? uri : uri.replace(queryParameters: q);
+  }
+
+  @override
+  Map<String, String> buildHeaders(ProviderConnection c) => {
+    'Content-Type': 'application/json',
+    'Accept': 'text/event-stream',
+    if ((c.apiKey ?? '').isNotEmpty) 'Authorization': 'Bearer ${c.apiKey}',
+    ...c.headers,
+  };
+
+  @override
+  Object bodyFor(CompletionRequest r, ProviderConnection c) => r.toJson();
+
+  @override
+  Future<http.Request> buildPingRequest(ProviderConnection c) async {
+    return http.Request('POST', buildUri(c, completionPath))
+      ..body = jsonEncode(
+        bodyFor(
+          CompletionRequest(
+            model: c.headers['X-Ping-Model'] ?? '',
+            messages: const [
+              ChatMessage(role: ChatRole.user, content: 'ping'),
+            ],
+            maxTokens: 8,
+            stream: false,
+          ),
+          c,
+        ),
+      );
+  }
+
+  @override
+  StreamDelta? decodeEvent(Map<String, dynamic> json) {
+    final error = json['error'];
+    if (error is Map) {
+      throw AppFailure(
+        FailureKind.server,
+        message: describeFailureBody(json),
+      );
+    }
+    final choices = json['choices'];
+    if (choices is List && choices.isNotEmpty) {
+      final choice = choices.first;
+      if (choice is Map) {
+        final delta = choice['delta'];
+        final message = choice['message'];
+        final model = json['model']?.toString();
+        final content =
+            (delta is Map ? delta['content'] : null) ??
+            (message is Map ? message['content'] : null);
+        if (content != null && content.toString().isNotEmpty) {
+          return StreamDelta(content: content.toString(), model: model);
+        }
+        // Deploy (and other gateways) stream the model's thinking separately.
+        final reasoning =
+            (delta is Map ? delta['reasoning_content'] : null) ??
+            (delta is Map ? delta['reasoning'] : null) ??
+            (message is Map ? message['reasoning_content'] : null);
+        if (reasoning != null && reasoning.toString().isNotEmpty) {
+          return StreamDelta(reasoning: reasoning.toString(), model: model);
+        }
+        if (model != null) return StreamDelta(model: model);
+      }
+    }
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Anthropic
+// ---------------------------------------------------------------------------
+
+class AnthropicClient extends BaseHttpProvider {
+  AnthropicClient({super.client});
+
+  static const _version = '2023-06-01';
+
+  @override
+  String get kind => 'anthropic';
+
+  @override
+  String get completionPath => '/messages';
+
+  @override
+  Uri buildUri(ProviderConnection c, String path, [Map<String, String>? q]) {
+    final uri = Uri.parse(joinUrl(c.baseUrl, path));
+    return q == null || q.isEmpty ? uri : uri.replace(queryParameters: q);
+  }
+
+  @override
+  Map<String, String> buildHeaders(ProviderConnection c) => {
+    'Content-Type': 'application/json',
+    'Accept': 'text/event-stream',
+    'anthropic-version': _version,
+    if ((c.apiKey ?? '').isNotEmpty) 'x-api-key': c.apiKey!,
+    ...c.headers,
+  };
+
+  @override
+  Object bodyFor(CompletionRequest r, ProviderConnection c) {
+    final system = r.messages
+        .where((m) => m.role == ChatRole.system)
+        .map((m) => m.content)
+        .join('\n\n');
+    final turns = r.messages
+        .where((m) => m.role != ChatRole.system)
+        .map(
+          (m) => {
+            'role': m.role == ChatRole.assistant ? 'assistant' : 'user',
+            'content': m.content,
+          },
+        )
+        .toList();
+    return {
+      'model': r.model,
+      'messages': turns,
+      'max_tokens': r.maxTokens ?? 4096,
+      if (system.isNotEmpty) 'system': system,
+      if (r.temperature != null) 'temperature': r.temperature,
+      'stream': r.stream,
+    };
+  }
+
+  @override
+  Future<http.Request> buildPingRequest(ProviderConnection c) async {
+    return http.Request('POST', buildUri(c, completionPath))
+      ..body = jsonEncode(
+        bodyFor(
+          CompletionRequest(
+            model: c.headers['X-Ping-Model'] ?? '',
+            messages: const [
+              ChatMessage(role: ChatRole.user, content: 'ping'),
+            ],
+            maxTokens: 8,
+            stream: false,
+          ),
+          c,
+        ),
+      );
+  }
+
+  @override
+  StreamDelta? decodeEvent(Map<String, dynamic> json) {
+    switch (json['type']) {
+      case 'content_block_delta':
+        final delta = json['delta'];
+        if (delta is Map && delta['text'] != null) {
+          return StreamDelta(content: delta['text'].toString());
+        }
+        return null;
+      case 'message_start':
+        final message = json['message'];
+        if (message is Map) {
+          return StreamDelta(model: message['model']?.toString());
+        }
+        return null;
+      case 'error':
+        throw AppFailure(
+          FailureKind.server,
+          message: describeFailureBody(json),
+        );
+      default:
+        return null;
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Gemini
+// ---------------------------------------------------------------------------
+
+class GeminiClient extends BaseHttpProvider {
+  GeminiClient({super.client});
+
+  @override
+  String get kind => 'gemini';
+
+  @override
+  String get completionPath => '/models';
+
+  @override
+  String completionStreamPath(ProviderConnection c, CompletionRequest r) {
+    final action = r.stream ? 'streamGenerateContent' : 'generateContent';
+    return '/models/${r.model}:$action';
+  }
+
+  @override
+  Map<String, String> streamQuery(ProviderConnection c) => const {'alt': 'sse'};
+
+  @override
+  Uri buildUri(ProviderConnection c, String path, [Map<String, String>? q]) {
+    final query = <String, String>{
+      if ((c.apiKey ?? '').isNotEmpty) 'key': c.apiKey!,
+      ...?q,
+    };
+    return Uri.parse(joinUrl(c.baseUrl, path))
+        .replace(queryParameters: query);
+  }
+
+  @override
+  Map<String, String> buildHeaders(ProviderConnection c) => {
+    'Content-Type': 'application/json',
+    ...c.headers,
+  };
+
+  @override
+  Object bodyFor(CompletionRequest r, ProviderConnection c) {
+    final system = r.messages
+        .where((m) => m.role == ChatRole.system)
+        .map((m) => m.content)
+        .join('\n\n');
+    final contents = r.messages
+        .where((m) => m.role != ChatRole.system)
+        .map(
+          (m) => {
+            'role': m.role == ChatRole.assistant ? 'model' : 'user',
+            'parts': [
+              {'text': m.content},
+            ],
+          },
+        )
+        .toList();
+    return {
+      'contents': contents,
+      if (system.isNotEmpty)
+        'systemInstruction': {
+          'parts': [
+            {'text': system},
+          ],
+        },
+      'generationConfig': {
+        if (r.temperature != null) 'temperature': r.temperature,
+        if (r.maxTokens != null) 'maxOutputTokens': r.maxTokens,
+      },
+    };
+  }
+
+  @override
+  Future<http.Request> buildPingRequest(ProviderConnection c) async =>
+      http.Request('GET', buildUri(c, '/models'));
+
+  @override
+  StreamDelta? decodeEvent(Map<String, dynamic> json) {
+    final error = json['error'];
+    if (error is Map) {
+      throw AppFailure(
+        FailureKind.server,
+        message: describeFailureBody(json),
+      );
+    }
+    final candidates = json['candidates'];
+    if (candidates is List && candidates.isNotEmpty) {
+      final candidate = candidates.first;
+      if (candidate is Map) {
+        final content = candidate['content'];
+        if (content is Map) {
+          final parts = content['parts'];
+          if (parts is List) {
+            final buffer = StringBuffer();
+            for (final part in parts) {
+              if (part is Map && part['text'] != null) {
+                buffer.write(part['text'].toString());
+              }
+            }
+            if (buffer.isNotEmpty) {
+              return StreamDelta(content: buffer.toString());
+            }
+          }
+        }
+      }
+    }
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Factory
+// ---------------------------------------------------------------------------
+
+class ProviderClientFactory {
+  ProviderClientFactory({http.Client? httpClient}) : _client = httpClient;
+
+  final http.Client? _client;
+
+  AiProviderClient create(ProviderKind kind) => switch (kind) {
+    ProviderKind.openai ||
+    ProviderKind.deploy ||
+    ProviderKind.custom => OpenAiCompatibleClient(client: _client),
+    ProviderKind.anthropic => AnthropicClient(client: _client),
+    ProviderKind.gemini => GeminiClient(client: _client),
+  };
+}
+
+/// Normalizes a user-supplied base URL into an absolute https URL without a
+/// trailing slash.
+///
+/// The full path is preserved: Deploy lives at `/api/v1`, OpenAI at `/v1`, and
+/// a self-hosted gateway may sit under `/llm/v2`. Stripping the version segment
+/// would silently send requests to the wrong endpoint.
+String normalizeBase(String base) {
+  var value = base.trim();
+  if (value.isEmpty) {
+    throw const AppFailure(FailureKind.invalidUrl);
+  }
+  if (!value.startsWith('http://') && !value.startsWith('https://')) {
+    value = 'https://$value';
+  }
+  while (value.endsWith('/')) {
+    value = value.substring(0, value.length - 1);
+  }
+  return value;
+}
+
+/// Appends [path] to a provider base URL, tolerating a base that already ends
+/// with the same segment (for example `/v1` + `/chat/completions`).
+String joinUrl(String base, String path) {
+  final normalizedBase = normalizeBase(base);
+  final normalizedPath = path.startsWith('/') ? path : '/$path';
+  return '$normalizedBase$normalizedPath';
+}
