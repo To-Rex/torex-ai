@@ -3,6 +3,13 @@
 All notable changes to Torex AI are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.6.4] — 2026-12-01
+
+### Added
+- Settings screenshots for the Web search section, covering the three states a
+  user can be in: running on the bundled "Demo key", no key at all, and their
+  own key saved. The badge wording is the only signal distinguishing them.
+
 ## [1.6.3] — 2026-12-01
 
 ### Fixed
