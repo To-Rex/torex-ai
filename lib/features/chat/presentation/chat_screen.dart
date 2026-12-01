@@ -130,26 +130,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         .selectVariant(next.id);
   }
 
-  Future<void> _toggleSearch() async {
-    final l10n = context.l10n;
-    final enabled = ref.read(appSettingsProvider).webSearchEnabled;
-    await ref
-        .read(appSettingsProvider.notifier)
-        .update((s) => s.copyWith(webSearchEnabled: !enabled));
-    if (!mounted) return;
-
-    // Turning search on without any search credential would silently do
-    // nothing, so say so and point at Settings.
-    if (!enabled) {
-      final keys = ref.read(searchKeysProvider.notifier);
-      final engines = keys.availableEngines(
-        ref.read(appSettingsProvider).searchEngine,
-      );
-      if (engines.isEmpty) {
-        context.showNotice(l10n.searchNoEngine, isError: true);
-      }
-    }
-  }
+  Future<void> _toggleSearch() => toggleWebSearch(context, ref);
 
   Future<void> _prompts() async {
     final prompt = await PromptLibrarySheet.show(context);

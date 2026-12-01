@@ -1,11 +1,12 @@
 import 'dart:convert';
 
 import 'package:drift/drift.dart';
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/config/app_config.dart';
 import '../../../core/database/app_database.dart';
+import '../../../core/localization/l10n_ext.dart';
 import '../../../core/providers/app_providers.dart';
 import '../../../core/security/secure_key_store.dart';
 import '../../../core/utils/text_utils.dart';
@@ -85,17 +86,48 @@ class SearchKeysController extends Notifier<Map<String, String>> {
   }
 
   /// Engines that are actually usable, in the user's preferred order.
-  List<SearchEngine> availableEngines(String preferred) {
+  ///
+  /// A keyed engine needs a key; SearXNG needs an address instead. Counting an
+  /// address-less SearXNG as available would make the toggle look like it
+  /// worked and then fail at request time with nothing to show the user.
+  List<SearchEngine> availableEngines(String preferred, {String? baseUrl}) {
     final ordered = <SearchEngine>[];
     final first = SearchEngines.byId(preferred);
     ordered.add(first);
     for (final engine in SearchEngines.all) {
       if (engine.id != first.id) ordered.add(engine);
     }
+    final hasBaseUrl = (baseUrl ?? '').trim().isNotEmpty;
     return ordered
-        .where((e) => e is SearxngEngine || hasKey(e.id))
+        .where((e) => e is SearxngEngine ? hasBaseUrl : hasKey(e.id))
         .toList();
   }
+}
+
+/// Flips the web-search preference and explains when it cannot work.
+///
+/// Both the home composer and the in-chat composer need this, and the notice
+/// matters: turning search on with no credential would otherwise look like it
+/// worked and silently answer ungrounded.
+Future<bool> toggleWebSearch(BuildContext context, WidgetRef ref) async {
+  final wasEnabled = ref.read(appSettingsProvider).webSearchEnabled;
+  await ref
+      .read(appSettingsProvider.notifier)
+      .update((s) => s.copyWith(webSearchEnabled: !wasEnabled));
+  if (!context.mounted) return !wasEnabled;
+
+  if (!wasEnabled) {
+    final keys = ref.read(searchKeysProvider.notifier);
+    final settings = ref.read(appSettingsProvider);
+    final engines = keys.availableEngines(
+      settings.searchEngine,
+      baseUrl: settings.searchBaseUrl,
+    );
+    if (engines.isEmpty) {
+      context.showNotice(context.l10n.searchNoEngine, isError: true);
+    }
+  }
+  return !wasEnabled;
 }
 
 final searchKeysProvider =
@@ -179,7 +211,10 @@ class SearchRouter {
 
     // ---- B: search through an engine we control
     final keys = _ref.read(searchKeysProvider.notifier);
-    final engines = keys.availableEngines(settings.searchEngine);
+    final engines = keys.availableEngines(
+      settings.searchEngine,
+      baseUrl: settings.searchBaseUrl,
+    );
     if (engines.isEmpty) {
       return SearchOutcome.none(query, failure: 'no-engine-key');
     }

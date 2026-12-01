@@ -3,6 +3,17 @@
 All notable changes to Torex AI are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.6.3] — 2026-12-01
+
+### Fixed
+- **Search could not be turned on from the home screen.** The globe toggle only
+  existed in the in-chat composer, so a first question had no way to be
+  grounded. Both composers now share one `toggleWebSearch` helper.
+- **A SearXNG with no address counted as a working engine.** `availableEngines`
+  treated any SearXNG instance as usable regardless of configuration, so the
+  toggle reported success and the request then failed with nothing shown to the
+  user. It now requires either a key or, for SearXNG, a non-blank address.
+
 ## [1.6.2] — 2026-12-01
 
 ### Fixed

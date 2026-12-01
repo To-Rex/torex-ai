@@ -11,6 +11,7 @@ import '../../../core/ui/surfaces.dart';
 import '../../legal/presentation/legal_screens.dart';
 import '../../search/presentation/search_screen.dart';
 import '../../settings/presentation/settings_screen.dart';
+import '../../web_search/presentation/search_providers.dart';
 import 'chat_providers.dart';
 import 'chat_screen.dart';
 import 'widgets/app_drawer.dart';
@@ -262,6 +263,8 @@ class _HomeBody extends ConsumerWidget {
                           key: composerKey,
                           onSend: (text) => onStartChat(text: text),
                           hint: l10n.homeComposerHint,
+                          onToggleSearch: () =>
+                              toggleWebSearch(context, ref),
                         ),
                         const SizedBox(height: 18),
                         _QuickActions(onPick: (prompt) => onStartChat(text: prompt)),
