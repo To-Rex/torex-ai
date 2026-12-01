@@ -1,16 +1,18 @@
-# Golden screenshots are a local design reference. Pixels depend on the host
-# font rasterizer (Apple Silicon vs x64 vs Linux differ slightly), so they are
-# never a CI gate. Run them by hand after UI work:
+# Test configuration.
 #
-#   flutter test --tags golden --update-goldens
+# Suites are tagged `golden` (design references), `store` (marketing
+# screenshots at exact pixel sizes) and `live` (real third-party APIs). The
+# entries below only declare the tags so the runner stops warning about them;
+# none of them changes how a suite runs.
+#
+#   flutter test                                  # everything, including goldens
+#   flutter test --exclude-tags "golden,live"     # CI: the fast, portable set
+#   flutter test --tags golden --update-goldens   # refresh design references
+#
+# Excluding several tags needs ONE comma-separated value. Repeating the flag
+# (`--exclude-tags golden --exclude-tags live`) makes the last one win, so the
+# first tag runs anyway -- which is how the goldens crept back into CI.
 tags:
   golden:
-    skip: false
   store:
-    # Marketing screenshots at exact store pixel sizes. Rendered on demand:
-    #   flutter test test/store_screenshots_test.dart --update-goldens
-    skip: false
   live:
-    # Hits real third-party APIs with credentials from .env.demo. Never part of
-    # CI: it costs requests and needs the network.
-    skip: false

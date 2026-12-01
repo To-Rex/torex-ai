@@ -50,9 +50,13 @@ jobs:
         run: flutter analyze
 
       - name: Test
-        # Golden screenshots are font-engine dependent and are verified on
-        # macOS; this image runs everything else.
-        run: flutter test --exclude-tags golden --exclude-tags live --reporter expanded
+        # Golden and store screenshots are font-engine dependent and are
+        # verified on macOS; this image runs everything else.
+        #
+        # One comma-separated value, not a repeated flag: a second
+        # --exclude-tags replaces the first, so `golden --exclude-tags live`
+        # silently re-enables the goldens.
+        run: flutter test --exclude-tags "golden,store,live" --reporter expanded
 
   android-build:
     name: Android debug build
