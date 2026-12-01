@@ -19,8 +19,27 @@ class AppConfig {
     'DEPLOY_DEMO_KEY',
   );
 
+  /// Build-time override for the search engine, e.g.
+  /// `flutter build ipa --dart-define=TAVILY_DEMO_KEY=...`
+  static const _tavilyKeyFromEnvironment = String.fromEnvironment(
+    'TAVILY_DEMO_KEY',
+  );
+
   /// Key accepted for the bundled Deploy provider.
   static String get deployDemoKey => _deployKeyFromEnvironment;
+
+  /// Tavily key this build ships so search works without user setup.
+  static String get tavilyDemoKey => _tavilyKeyFromEnvironment;
+
+  static bool get hasTavilyDemoKey => _tavilyKeyFromEnvironment.isNotEmpty;
+
+  /// The built-in key for an engine id, if this build carries one.
+  static String bundledSearchKey(String engineId, Map<String, String> assetKeys) {
+    if (assetKeys[engineId] != null && assetKeys[engineId]!.isNotEmpty) {
+      return assetKeys[engineId]!;
+    }
+    return engineId == 'tavily' ? tavilyDemoKey : '';
+  }
 
   /// Whether a demo key was baked into this build.
   static bool get hasDeployDemoKey => _deployKeyFromEnvironment.isNotEmpty;

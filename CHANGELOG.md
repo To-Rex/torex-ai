@@ -3,6 +3,22 @@
 All notable changes to Torex AI are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.6.1] — 2026-12-01
+
+### Added
+- **Bundled Tavily key.** A build can ship a search key the same way it ships
+  the Deploy key: `--dart-define=TAVILY_DEMO_KEY=...` or
+  `assets/demo_keys.json`, both git-ignored. The user's own key always wins and
+  removing theirs falls back to the bundled one; Settings labels that state
+  "Demo key" so it is never ambiguous.
+- `test/integration/live_tavily_test.dart` — a real API test, tagged `live` and
+  excluded from CI, that verifies search, the bounded context and clean failure
+  on a bad key. It skips itself when no credential is present.
+
+### Verified
+- A real Tavily request through the app's own engine returned live results.
+- The key reaches the built bundle and is read by `SearchKeysController`.
+
 ## [1.6.0] — 2026-12-01
 
 ### Added

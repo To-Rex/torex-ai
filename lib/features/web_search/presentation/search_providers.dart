@@ -1,8 +1,10 @@
 import 'dart:convert';
 
 import 'package:drift/drift.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/config/app_config.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/providers/app_providers.dart';
 import '../../../core/security/secure_key_store.dart';
@@ -25,7 +27,19 @@ class SearchKeysController extends Notifier<Map<String, String>> {
 
   static String storageId(String engineId) => 'search.$engineId';
 
+  /// Keys baked into this build, by engine id. Kept separate from what the user
+  /// typed so their own key always wins.
+  Map<String, String> _bundled = const {};
+
   Future<void> load(Iterable<String> engineIds) async {
+    final assetKeys = await AppConfig.loadAssetKeys();
+    _bundled = {
+      if (AppConfig.tavilyDemoKey.isNotEmpty) 'tavily': AppConfig.tavilyDemoKey,
+      for (final id in engineIds)
+        if (AppConfig.bundledSearchKey(id, assetKeys).isNotEmpty)
+          id: AppConfig.bundledSearchKey(id, assetKeys),
+    };
+
     final out = <String, String>{};
     for (final id in engineIds) {
       final value = await _store.read(storageId(id));
@@ -34,12 +48,25 @@ class SearchKeysController extends Notifier<Map<String, String>> {
     state = out;
   }
 
+  /// The user's own key, or the one this build ships.
   String? keyFor(String engineId) {
-    final value = state[engineId];
-    return (value == null || value.isEmpty) ? null : value;
+    final own = state[engineId];
+    if (own != null && own.isNotEmpty) return own;
+    final bundled = _bundled[engineId];
+    return (bundled == null || bundled.isEmpty) ? null : bundled;
   }
 
   bool hasKey(String engineId) => keyFor(engineId) != null;
+
+  /// Test seam: install bundled keys without reading the asset bundle.
+  @visibleForTesting
+  void debugSeedBundled(Map<String, String> keys) => _bundled = Map.of(keys);
+
+  /// True when the key in use came from the build rather than the user.
+  bool isUsingBundledKey(String engineId) {
+    final own = state[engineId];
+    return (own == null || own.isEmpty) && (_bundled[engineId] ?? '').isNotEmpty;
+  }
 
   Future<void> save(String engineId, String key) async {
     await _store.write(storageId(engineId), key);

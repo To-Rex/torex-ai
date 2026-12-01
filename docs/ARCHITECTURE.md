@@ -149,6 +149,17 @@ is bounded before injection — five pages, 700 characters each — so the token
 bill stays predictable. The model is told to cite `[1]`, `[2]` and to say when
 the pages do not answer the question.
 
+**Credentials.** A Tavily key can ship with the build, exactly like the Deploy
+demo key: `TAVILY_DEMO_KEY` / `assets/demo_keys.json`, git-ignored, loaded at
+boot into `SearchKeysController`. A key the user enters always wins; removing it
+falls back to the bundled one, which the Settings row labels "Demo key" so the
+state is never ambiguous.
+
+**Live testing.** `test/integration/live_tavily_test.dart` is tagged `live` and
+calls the real API with the key from `.env.demo`. It is excluded from CI because
+it costs requests and needs the network, and it skips itself when no key is
+present.
+
 The outcome is stored on the message (`messages.search_json`, schema v5), which
 is what lets the transcript show its sources after a restart and lets the reader
 distinguish a grounded answer from an unassisted one.

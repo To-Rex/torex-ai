@@ -259,9 +259,11 @@ class SettingsScreen extends ConsumerWidget {
               _SettingsRow(
                 icon: Icons.key_outlined,
                 label: l10n.searchEngineKey,
-                value: searchKeys.hasKey(settings.searchEngine)
-                    ? l10n.keySaved
-                    : l10n.keyMissing,
+                value: searchKeys.isUsingBundledKey(settings.searchEngine)
+                    ? l10n.demoKeyBadge
+                    : (searchKeys.hasKey(settings.searchEngine)
+                          ? l10n.keySaved
+                          : l10n.keyMissing),
                 onTap: () => _editSearchKey(context, ref, settings.searchEngine),
               ),
               if (settings.searchEngine == 'searxng')

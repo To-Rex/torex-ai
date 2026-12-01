@@ -175,6 +175,17 @@ cp .env.demo.example .env.demo   # kalitni kiriting
 
 Foydalanuvchi o‘z kalitini kiritsa, u **har doim** demo kalitdan ustun turadi.
 
+**Qidiruv kaliti.** Tavily kaliti ham xuddi shu yo'l bilan beriladi:
+
+```bash
+flutter build ipa \
+  --dart-define=TAVILY_DEMO_KEY=tvly-... \
+  --dart-define=DEPLOY_DEMO_KEY=...
+```
+
+Yoki `.env.demo` ga `TAVILY_API_KEY=` yozib, `./tool/prepare_demo_key.sh`.
+Foydalanuvchi o'z kalitini kiritsa — u ustun turadi.
+
 **Maxfiylik.** `ios/Runner/PrivacyInfo.xcprivacy` — kuzatuv yo‘q, ma’lumot
 yig‘ilmaydi. Batafsil: ilova ichida **Sozlamalar → Maxfiylik siyosati**.
 

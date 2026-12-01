@@ -10,3 +10,7 @@ tags:
     # Marketing screenshots at exact store pixel sizes. Rendered on demand:
     #   flutter test test/store_screenshots_test.dart --update-goldens
     skip: false
+  live:
+    # Hits real third-party APIs with credentials from .env.demo. Never part of
+    # CI: it costs requests and needs the network.
+    skip: false

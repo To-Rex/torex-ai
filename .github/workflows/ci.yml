@@ -52,7 +52,7 @@ jobs:
       - name: Test
         # Golden screenshots are font-engine dependent and are verified on
         # macOS; this image runs everything else.
-        run: flutter test --exclude-tags golden --reporter expanded
+        run: flutter test --exclude-tags golden --exclude-tags live --reporter expanded
 
   android-build:
     name: Android debug build
