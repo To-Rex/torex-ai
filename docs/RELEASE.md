@@ -14,11 +14,24 @@ A 4096-bit RSA key was generated and the build is wired to it.
 | Alias | `torex` |
 | Valid until | 2054-04-18 |
 | SHA-256 | `93:F2:26:29:1D:44:8B:A6:2E:BA:A7:8A:E3:F3:48:DF:5E:6A:9E:97:BE:16:71:1F:F7:2F:9F:1A:4C:91:60:E2` |
-| Config | `android/key.properties` (git-ignored, mode 600) |
+| Config | `android/key.properties` |
 
-**Back both files up somewhere safe.** If the keystore is lost, the app can
-never be updated on Play under the same identity; you would have to publish a
-new app. Store them in a password manager or an encrypted vault, not in git.
+**Both files are committed on purpose.** This project is published openly and
+the signing material ships with the repository so a clone can produce a release
+build immediately, with no extra setup.
+
+Two consequences worth stating plainly:
+
+- Anyone who clones the repository can sign a build that Play treats as the same
+  app. That is acceptable for a public, self-published project; it is not
+  acceptable if the app later moves to an organisation account.
+- If you fork this project and publish under your own developer account, run
+  `keytool -genkeypair` with your own details and replace the keystore. Reusing
+  this one would tie your listing to a key anyone can read.
+
+Keep a copy of the keystore outside the repository as well. Play can still
+recover if you lose it **and** have enrolled in Play App Signing; otherwise the
+app cannot be updated under the same identity.
 
 Verify at any time:
 

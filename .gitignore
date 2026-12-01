@@ -20,14 +20,12 @@ ios/Flutter/Flutter.podspec
 ios/Flutter/ephemeral/
 android/.gradle/
 android/local.properties
-android/key.properties
 android/app/build/
 android/.cxx/
-*.jks
-*.keystore
-android/keystore/
-android/key.properties
-*.p12
+# NOTE: android/keystore/ and android/key.properties are intentionally tracked.
+# The project owner publishes this app openly and the signing material ships
+# with the repository on purpose. Anyone re-using it must generate their own
+# key before publishing under a different identity.
 
 # Golden diffs produced by failing tests
 **/failures/
