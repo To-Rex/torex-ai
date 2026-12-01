@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
+
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
+
 import '../../../core/errors/failure.dart';
 import '../../../core/providers/app_providers.dart';
 import '../../../core/utils/text_utils.dart';
@@ -13,6 +15,8 @@ import '../../projects/data/project_repository.dart';
 import '../../providers/data/provider_clients.dart';
 import '../../providers/domain/provider_contract.dart';
 import '../../providers/domain/provider_models.dart';
+import '../../search/domain/search_models.dart';
+import '../../web_search/presentation/search_providers.dart';
 import '../data/chat_repository.dart';
 import '../domain/chat_models.dart';
 
@@ -45,9 +49,11 @@ final attachmentFileProvider = FutureProvider.family<File?, String>((
 
 /// Attachments selected for the next message, keyed by chat.
 final draftAttachmentsProvider =
-    NotifierProvider.family<DraftAttachmentsController, List<Attachment>, String>(
-      DraftAttachmentsController.new,
-    );
+    NotifierProvider.family<
+      DraftAttachmentsController,
+      List<Attachment>,
+      String
+    >(DraftAttachmentsController.new);
 
 class DraftAttachmentsController extends Notifier<List<Attachment>> {
   DraftAttachmentsController(this.chatId);
@@ -102,28 +108,31 @@ final chatSummariesProvider = StreamProvider<List<ChatSummary>>((ref) {
 });
 
 final archivedChatsProvider = StreamProvider<List<ChatSummary>>((ref) {
-  return ref.watch(chatRepositoryProvider).watchSummaries(includeArchived: true).map(
-    (all) => all.where((c) => c.archived).toList(),
-  );
+  return ref
+      .watch(chatRepositoryProvider)
+      .watchSummaries(includeArchived: true)
+      .map((all) => all.where((c) => c.archived).toList());
 });
 
 final chatProvider = StreamProvider.family<Chat?, String>((ref, chatId) {
   return ref.watch(chatRepositoryProvider).watchChat(chatId);
 });
 
-final messagesProvider =
-    StreamProvider.family<List<ChatMessageEntity>, String>((ref, chatId) {
-      return ref.watch(chatRepositoryProvider).watchMessages(chatId);
-    });
+final messagesProvider = StreamProvider.family<List<ChatMessageEntity>, String>(
+  (ref, chatId) {
+    return ref.watch(chatRepositoryProvider).watchMessages(chatId);
+  },
+);
 
 final projectRepositoryProvider = Provider<ProjectRepository>((ref) {
   return ProjectRepository(ref.watch(databaseProvider));
 });
 
 final projectProvider = StreamProvider.family<Project?, String>((ref, id) {
-  return ref.watch(projectRepositoryProvider).watchProjects().map(
-    (projects) => projects.where((p) => p.id == id).firstOrNull,
-  );
+  return ref
+      .watch(projectRepositoryProvider)
+      .watchProjects()
+      .map((projects) => projects.where((p) => p.id == id).firstOrNull);
 });
 
 /// Runtime state for one open conversation.
@@ -133,6 +142,7 @@ class ChatRuntime {
     this.streamingContent = '',
     this.streamingReasoning = '',
     this.isSending = false,
+    this.searching = false,
     this.lastFailure,
     this.lastSentAt,
   });
@@ -143,6 +153,9 @@ class ChatRuntime {
   /// Chain-of-thought received so far for the in-flight answer.
   final String streamingReasoning;
   final bool isSending;
+
+  /// A web search is running before the answer can start.
+  final bool searching;
   final AppFailure? lastFailure;
   final DateTime? lastSentAt;
 
@@ -157,6 +170,7 @@ class ChatRuntime {
     String? streamingContent,
     String? streamingReasoning,
     bool? isSending,
+    bool? searching,
     AppFailure? lastFailure,
     DateTime? lastSentAt,
     bool clearStreaming = false,
@@ -173,6 +187,7 @@ class ChatRuntime {
           ? ''
           : (streamingReasoning ?? this.streamingReasoning),
       isSending: isSending ?? this.isSending,
+      searching: searching ?? this.searching,
       lastFailure: clearFailure ? null : (lastFailure ?? this.lastFailure),
       lastSentAt: lastSentAt ?? this.lastSentAt,
     );
@@ -235,7 +250,10 @@ class ChatRuntimeController extends Notifier<ChatRuntime> {
     if (attachments.isNotEmpty) {
       await ref
           .read(attachmentRepositoryProvider)
-          .attachToMessage(attachments.map((a) => a.id).toList(), userMessage.id);
+          .attachToMessage(
+            attachments.map((a) => a.id).toList(),
+            userMessage.id,
+          );
     }
 
     if (isFirst && chat.title.trim().isEmpty) {
@@ -274,11 +292,10 @@ class ChatRuntimeController extends Notifier<ChatRuntime> {
     final target = messages.where((m) => m.id == messageId).firstOrNull;
     if (target == null || !target.isAssistant) return null;
 
-    final before = messages.where((m) => m.sortIndex < target.sortIndex).toList();
-    final lastUser = before.lastWhere(
-      (m) => m.isUser,
-      orElse: () => target,
-    );
+    final before = messages
+        .where((m) => m.sortIndex < target.sortIndex)
+        .toList();
+    final lastUser = before.lastWhere((m) => m.isUser, orElse: () => target);
     if (!lastUser.isUser) return null;
 
     final chat = await _repo.getChat(chatId);
@@ -289,8 +306,7 @@ class ChatRuntimeController extends Notifier<ChatRuntime> {
     if (resolved == null) return null;
 
     final config = resolved.config;
-    final key =
-        ref.read(providerKeysProvider.notifier).keyFor(config.id) ?? '';
+    final key = ref.read(providerKeysProvider.notifier).keyFor(config.id) ?? '';
     if (!config.enabled) return null;
     if (key.isEmpty && !config.allowsKeylessRequests) return null;
 
@@ -492,11 +508,7 @@ class ChatRuntimeController extends Notifier<ChatRuntime> {
 
     // Keep the conversation record pointing at the model actually used.
     if (chat.modelId != modelId || chat.providerId != config.id) {
-      await _repo.updateMeta(
-        chatId,
-        modelId: modelId,
-        providerId: config.id,
-      );
+      await _repo.updateMeta(chatId, modelId: modelId, providerId: config.id);
     }
 
     final token = CancellationToken();
@@ -510,22 +522,59 @@ class ChatRuntimeController extends Notifier<ChatRuntime> {
 
     final buffer = StringBuffer();
     final client = ref.read(providerClientFactoryProvider).create(config.kind);
-    final connection = config.connection(
-      apiKey: key,
-      hasKey: key.isNotEmpty,
-    );
+    final connection = config.connection(apiKey: key, hasKey: key.isNotEmpty);
+
+    // ---- Web search, decided before the answer is requested.
+    //
+    // A provider that browses itself gets a flag and returns citations; one
+    // that cannot gets the pages injected as context. Either way the answer
+    // that follows is grounded in fresh information.
+    var search = SearchOutcome.none('');
+    if (settings.webSearchEnabled) {
+      state = state.copyWith(searching: true);
+      try {
+        search = await ref
+            .read(searchRouterProvider)
+            .resolve(
+              config: config,
+              modelId: modelId,
+              apiKey: key,
+              history: history,
+            );
+      } on Object {
+        search = SearchOutcome.none('', failure: 'error');
+      } finally {
+        state = state.copyWith(searching: false);
+      }
+    }
+
+    final groundedMessages = search.mode == SearchMode.client
+        ? [
+            ...requestMessages,
+            ChatMessage(
+              role: ChatRole.system,
+              content:
+                  'Web search results for "${search.query}". Use them when '
+                  'they are relevant, cite sources as [1], [2] and say so when '
+                  'the results do not answer the question.\n\n'
+                  '${search.bundle?.toContext() ?? ''}',
+            ),
+          ]
+        : requestMessages;
 
     final request = CompletionRequest(
       model: modelId,
-      messages: requestMessages,
+      messages: groundedMessages,
       temperature: settings.temperature,
       maxTokens: settings.maxTokens,
+      webSearch: search.mode == SearchMode.provider,
       reasoningEffort: config.supportsReasoning
           ? config.reasoningEffort?.wire
           : null,
     );
 
     final reasoningBuffer = StringBuffer();
+    final providerCitations = <SearchResult>[];
     var lastFlush = DateTime.now();
     try {
       await for (final delta in client.stream(
@@ -536,7 +585,12 @@ class ChatRuntimeController extends Notifier<ChatRuntime> {
         if (token.isCancelled) break;
         if (delta.reasoning != null && delta.reasoning!.isNotEmpty) {
           reasoningBuffer.write(delta.reasoning);
-          state = state.copyWith(streamingReasoning: reasoningBuffer.toString());
+          state = state.copyWith(
+            streamingReasoning: reasoningBuffer.toString(),
+          );
+        }
+        if (delta.citations != null && delta.citations!.isNotEmpty) {
+          providerCitations.addAll(delta.citations!);
         }
         if (delta.content != null && delta.content!.isNotEmpty) {
           buffer.write(delta.content);
@@ -572,6 +626,8 @@ class ChatRuntimeController extends Notifier<ChatRuntime> {
       );
       if (stopped && content.isEmpty) {
         await _repo.deleteMessage(placeholder.id);
+      } else {
+        await _persistSearch(search, placeholder.id, providerCitations);
       }
       state = const ChatRuntime();
     } on Object catch (error) {
@@ -589,7 +645,9 @@ class ChatRuntimeController extends Notifier<ChatRuntime> {
               ? null
               : estimateTokens(partialReasoning),
         );
-        if (partial.isEmpty) await _repo.deleteMessage(placeholder.id);
+        if (partial.isEmpty) {
+          await _repo.deleteMessage(placeholder.id);
+        }
         state = const ChatRuntime();
       } else {
         final partialReasoning = reasoningBuffer.toString().trim();
@@ -613,6 +671,28 @@ class ChatRuntimeController extends Notifier<ChatRuntime> {
   /// were sent with a previous user turn so vision models keep their context.
   /// Hard ceiling for the images sent with one request, in bytes.
   static const _maxImageBytesPerRequest = 6 * 1024 * 1024;
+
+  /// Stores the search that backed an answer: provider citations when the
+  /// provider browsed, the injected pages otherwise.
+  Future<void> _persistSearch(
+    SearchOutcome search,
+    String messageId,
+    List<SearchResult> providerCitations,
+  ) async {
+    SearchBundle? bundle;
+    if (providerCitations.isNotEmpty) {
+      bundle = SearchBundle(
+        query: search.query,
+        results: providerCitations,
+        engine: search.bundle?.engine ?? 'provider',
+        fromProvider: true,
+      );
+    } else if (search.mode == SearchMode.client) {
+      bundle = search.bundle;
+    }
+    if (bundle == null) return;
+    await attachSearchBundle(ref.read(databaseProvider), messageId, bundle);
+  }
 
   /// Test seam: builds the exact payload a send would use.
   @visibleForTesting
@@ -720,7 +800,9 @@ class ChatRuntimeController extends Notifier<ChatRuntime> {
 
   Future<String> _systemPromptFor(Chat chat, String fallback) async {
     final parts = <String>[];
-    if (chat.systemPrompt.trim().isNotEmpty) parts.add(chat.systemPrompt.trim());
+    if (chat.systemPrompt.trim().isNotEmpty) {
+      parts.add(chat.systemPrompt.trim());
+    }
     final projectId = chat.projectId;
     if (projectId != null) {
       final project = await ref.read(projectRepositoryProvider).get(projectId);
@@ -773,9 +855,10 @@ int estimateTokens(String text) {
 
 /// The model used for the next message. Falls back to the app default, then to
 /// the first configured provider/model.
-final activeModelProvider = NotifierProvider<ActiveModelController, ModelRefLite?>(
-  ActiveModelController.new,
-);
+final activeModelProvider =
+    NotifierProvider<ActiveModelController, ModelRefLite?>(
+      ActiveModelController.new,
+    );
 
 class ActiveModelController extends Notifier<ModelRefLite?> {
   @override
@@ -797,12 +880,14 @@ class ActiveModelController extends Notifier<ModelRefLite?> {
   }
 
   Future<void> select(ModelRefLite model) async {
-    await ref.read(appSettingsProvider.notifier).update(
-      (s) => s.copyWith(
-        defaultProviderId: model.providerId,
-        defaultModelId: model.modelId,
-      ),
-    );
+    await ref
+        .read(appSettingsProvider.notifier)
+        .update(
+          (s) => s.copyWith(
+            defaultProviderId: model.providerId,
+            defaultModelId: model.modelId,
+          ),
+        );
   }
 }
 

@@ -1,0 +1,222 @@
+import 'dart:convert';
+
+import 'package:drift/drift.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/database/app_database.dart';
+import '../../../core/providers/app_providers.dart';
+import '../../../core/security/secure_key_store.dart';
+import '../../../core/utils/text_utils.dart';
+import '../../chat/domain/chat_models.dart';
+import '../../providers/domain/provider_models.dart';
+import '../../search/domain/search_models.dart';
+import '../data/search_engines.dart';
+import '../data/search_service.dart';
+
+/// Another keychain-backed credential: the search engine's key.
+///
+/// It lives beside the provider keys so the Settings screen can reuse the same
+/// editor component and the same security guarantees.
+class SearchKeysController extends Notifier<Map<String, String>> {
+  @override
+  Map<String, String> build() => const {};
+
+  SecureKeyStore get _store => ref.read(secureKeyStoreProvider);
+
+  static String storageId(String engineId) => 'search.$engineId';
+
+  Future<void> load(Iterable<String> engineIds) async {
+    final out = <String, String>{};
+    for (final id in engineIds) {
+      final value = await _store.read(storageId(id));
+      if (value != null && value.isNotEmpty) out[id] = value;
+    }
+    state = out;
+  }
+
+  String? keyFor(String engineId) {
+    final value = state[engineId];
+    return (value == null || value.isEmpty) ? null : value;
+  }
+
+  bool hasKey(String engineId) => keyFor(engineId) != null;
+
+  Future<void> save(String engineId, String key) async {
+    await _store.write(storageId(engineId), key);
+    final next = Map<String, String>.from(state);
+    if (key.trim().isEmpty) {
+      next.remove(engineId);
+    } else {
+      next[engineId] = key.trim();
+    }
+    state = next;
+  }
+
+  Future<void> remove(String engineId) async {
+    await _store.delete(storageId(engineId));
+    state = {...state}..remove(engineId);
+  }
+
+  /// Engines that are actually usable, in the user's preferred order.
+  List<SearchEngine> availableEngines(String preferred) {
+    final ordered = <SearchEngine>[];
+    final first = SearchEngines.byId(preferred);
+    ordered.add(first);
+    for (final engine in SearchEngines.all) {
+      if (engine.id != first.id) ordered.add(engine);
+    }
+    return ordered
+        .where((e) => e is SearxngEngine || hasKey(e.id))
+        .toList();
+  }
+}
+
+final searchKeysProvider =
+    NotifierProvider<SearchKeysController, Map<String, String>>(
+      SearchKeysController.new,
+    );
+
+final clientSearchServiceProvider = Provider<ClientSearchService>((ref) {
+  final service = ClientSearchService();
+  ref.onDispose(service.dispose);
+  return service;
+});
+
+final serverSearchProbeProvider = Provider<ServerSearchProbe>((ref) {
+  final probe = ServerSearchProbe();
+  ref.onDispose(probe.dispose);
+  return probe;
+});
+
+/// Decides between the provider's own search and a dedicated engine.
+///
+/// The order is deliberate and matches the product promise:
+///   1. If the provider can browse, let it — one request, best quality.
+///   2. Otherwise search ourselves and inject the pages as context.
+///   3. If neither works, answer without search and say so.
+class SearchRouter {
+  SearchRouter(this._ref);
+
+  final Ref _ref;
+
+  Future<SearchOutcome> resolve({
+    required ProviderConfig config,
+    required String modelId,
+    required String apiKey,
+    required List<ChatMessageEntity> history,
+  }) async {
+    final settings = _ref.read(appSettingsProvider);
+    if (!settings.webSearchEnabled) {
+      return SearchOutcome.none('', failure: 'disabled');
+    }
+
+    final latest = history.where((m) => m.isUser).lastOrNull;
+    if (latest == null) return SearchOutcome.none('', failure: 'no-prompt');
+
+    final previous = history.where((m) => m.isUser).toList();
+    final query = buildSearchQuery(
+      latest.content,
+      previous: previous.length >= 2
+          ? previous[previous.length - 2].content
+          : null,
+    );
+    if (query.isEmpty) return SearchOutcome.none('', failure: 'empty');
+
+    // ---- A: the provider browses on its side
+    final model = config.models.where((m) => m.id == modelId).firstOrNull;
+    final declared = model?.serverSearch ?? false;
+    if (declared && config.kind.isOpenAiCompatible) {
+      final supported = await _ref
+          .read(serverSearchProbeProvider)
+          .supports(
+            providerId: config.id,
+            baseUrl: config.baseUrl,
+            apiKey: apiKey,
+            model: modelId,
+            kind: config.kind.wire,
+            headers: config.headers,
+          );
+      if (supported) {
+        return SearchOutcome(
+          mode: SearchMode.provider,
+          query: query,
+          bundle: SearchBundle(
+            query: query,
+            results: const [],
+            engine: config.name,
+            fromProvider: true,
+          ),
+        );
+      }
+    }
+
+    // ---- B: search through an engine we control
+    final keys = _ref.read(searchKeysProvider.notifier);
+    final engines = keys.availableEngines(settings.searchEngine);
+    if (engines.isEmpty) {
+      return SearchOutcome.none(query, failure: 'no-engine-key');
+    }
+
+    final outcome = await _ref
+        .read(clientSearchServiceProvider)
+        .search(
+          query: query,
+          engines: engines,
+          keys: {
+            for (final engine in engines)
+              engine.id: keys.keyFor(engine.id) ?? '',
+          },
+          baseUrl: settings.searchBaseUrl,
+          maxResults: settings.searchMaxResults,
+        );
+
+    if (!outcome.searched) {
+      return SearchOutcome.none(query, failure: outcome.failure);
+    }
+    return outcome;
+  }
+}
+
+final searchRouterProvider = Provider<SearchRouter>(SearchRouter.new);
+
+/// Per-message search record, so the transcript can show its sources and the
+/// reader can tell a searched answer from an unaided one.
+final messageSearchProvider = FutureProvider.family<SearchBundle?, String>((
+  ref,
+  messageId,
+) async {
+  final db = ref.watch(databaseProvider);
+  final row = await (db.select(
+    db.messages,
+  )..where((m) => m.id.equals(messageId))).getSingleOrNull();
+  final raw = row?.searchJson;
+  return SearchBundle.decode(raw);
+});
+
+/// Writes the search record onto a message once the answer is stored.
+Future<void> attachSearchBundle(
+  AppDatabase db,
+  String messageId,
+  SearchBundle? bundle,
+) async {
+  await (db.update(db.messages)..where((m) => m.id.equals(messageId))).write(
+    MessagesCompanion(searchJson: Value(bundle?.encode())),
+  );
+}
+
+/// Extracts provider citations from an accumulated streaming payload.
+///
+/// Providers deliver annotations either as a final JSON document or inside the
+/// last chunk; callers pass whatever they captured.
+List<SearchResult> citationsFromRaw(String raw) {
+  if (raw.trim().isEmpty) return const [];
+  try {
+    final decoded = jsonDecode(raw);
+    if (decoded is Map<String, dynamic>) {
+      return ServerSearchProbe.citationsFrom(decoded);
+    }
+  } on FormatException {
+    // Not a JSON document: no citations available.
+  }
+  return const [];
+}

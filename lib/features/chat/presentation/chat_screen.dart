@@ -17,6 +17,8 @@ import '../../../core/ui/pressable.dart';
 import '../../attachments/presentation/attachment_picker.dart';
 import '../../prompts/presentation/prompt_library.dart';
 import '../../reports/presentation/report_sheet.dart';
+import '../../web_search/presentation/message_sources.dart';
+import '../../web_search/presentation/search_providers.dart';
 import '../domain/chat_models.dart';
 import 'chat_providers.dart';
 import 'widgets/chat_actions_sheet.dart';
@@ -126,6 +128,27 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     await ref
         .read(chatRuntimeProvider(widget.chatId).notifier)
         .selectVariant(next.id);
+  }
+
+  Future<void> _toggleSearch() async {
+    final l10n = context.l10n;
+    final enabled = ref.read(appSettingsProvider).webSearchEnabled;
+    await ref
+        .read(appSettingsProvider.notifier)
+        .update((s) => s.copyWith(webSearchEnabled: !enabled));
+    if (!mounted) return;
+
+    // Turning search on without any search credential would silently do
+    // nothing, so say so and point at Settings.
+    if (!enabled) {
+      final keys = ref.read(searchKeysProvider.notifier);
+      final engines = keys.availableEngines(
+        ref.read(appSettingsProvider).searchEngine,
+      );
+      if (engines.isEmpty) {
+        context.showNotice(l10n.searchNoEngine, isError: true);
+      }
+    }
   }
 
   Future<void> _prompts() async {
@@ -238,6 +261,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             Expanded(
               child: Stack(
                 children: [
+                  if (runtime.searching)
+                    const Align(
+                      alignment: Alignment.topLeft,
+                      child: SearchingBanner(),
+                    ),
                   if (messages.isEmpty)
                     _EmptyConversation(
                       chat: chat,
@@ -354,6 +382,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                       onAttach: _attach,
                       onVoice: _voice,
                       onPrompts: _prompts,
+                      onToggleSearch: _toggleSearch,
                       onStop: () => ref
                           .read(chatRuntimeProvider(widget.chatId).notifier)
                           .stop(),

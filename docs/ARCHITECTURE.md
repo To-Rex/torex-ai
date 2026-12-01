@@ -126,6 +126,33 @@ already described. `_buildRequestMessages` therefore:
 - keeps the text of a turn whose image was dropped, and marks it so the model
   knows a picture existed.
 
+## Web search
+
+Search is resolved **before** the answer is requested, because the provider's
+capability decides which request to make. `SearchRouter.resolve` implements the
+product rule:
+
+```
+provider can browse?  →  yes →  send web_search_options, read its citations
+                              →  no  →  search ourselves, inject the pages
+```
+
+The capability is declared per model (`ProviderModel.serverSearch`) and then
+confirmed by `ServerSearchProbe`, which sends a one-token request carrying the
+field under test. Providers validate the body before generating, so an
+unsupported field is rejected with 400/422 and costs nothing. The answer is
+cached per provider/model so it is paid once.
+
+**Client side** tries engines in the user's preferred order and stops at the
+first that has credentials: Tavily, Brave, or a self-hosted SearXNG. Each result
+is bounded before injection — five pages, 700 characters each — so the token
+bill stays predictable. The model is told to cite `[1]`, `[2]` and to say when
+the pages do not answer the question.
+
+The outcome is stored on the message (`messages.search_json`, schema v5), which
+is what lets the transcript show its sources after a restart and lets the reader
+distinguish a grounded answer from an unassisted one.
+
 ## Errors
 
 `AppFailure` carries a `FailureKind`, never a user-facing string. The

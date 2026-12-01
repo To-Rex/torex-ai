@@ -27,6 +27,8 @@ import '../../prompts/presentation/prompt_library.dart';
 import '../../providers/presentation/providers_screen.dart';
 import '../../reports/data/report_repository.dart';
 import '../../reports/presentation/report_sheet.dart';
+import '../../web_search/data/search_engines.dart';
+import '../../web_search/presentation/search_providers.dart';
 import '../data/workspace_transfer.dart';
 import '../domain/app_settings.dart';
 import 'appearance_sheet.dart';
@@ -40,6 +42,7 @@ class SettingsScreen extends ConsumerWidget {
     final l10n = context.l10n;
     final p = context.palette;
     final settings = ref.watch(appSettingsProvider);
+    final searchKeys = ref.watch(searchKeysProvider.notifier);
 
     return Scaffold(
       appBar: AppBar(
@@ -230,6 +233,58 @@ class SettingsScreen extends ConsumerWidget {
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute(builder: (_) => const StatsScreen()),
                 ),
+              ),
+            ],
+          ),
+          _SettingsGroup(
+            title: l10n.webSearch,
+            children: [
+              _SwitchRow(
+                icon: Icons.public_rounded,
+                label: l10n.webSearch,
+                subtitle: settings.webSearchEnabled
+                    ? l10n.webSearchOn
+                    : l10n.webSearchOff,
+                value: settings.webSearchEnabled,
+                onChanged: (v) => ref
+                    .read(appSettingsProvider.notifier)
+                    .update((s) => s.copyWith(webSearchEnabled: v)),
+              ),
+              _SettingsRow(
+                icon: Icons.travel_explore_rounded,
+                label: l10n.searchEngine,
+                value: _engineLabel(settings.searchEngine),
+                onTap: () => _showEnginePicker(context, ref),
+              ),
+              _SettingsRow(
+                icon: Icons.key_outlined,
+                label: l10n.searchEngineKey,
+                value: searchKeys.hasKey(settings.searchEngine)
+                    ? l10n.keySaved
+                    : l10n.keyMissing,
+                onTap: () => _editSearchKey(context, ref, settings.searchEngine),
+              ),
+              if (settings.searchEngine == 'searxng')
+                _SettingsRow(
+                  icon: Icons.dns_outlined,
+                  label: l10n.searchEngineBaseUrl,
+                  value: settings.searchBaseUrl.isEmpty
+                      ? l10n.searchEngineBaseUrlHint
+                      : settings.searchBaseUrl,
+                  onTap: () => _editSearchBaseUrl(context, ref),
+                ),
+              _SliderRow(
+                icon: Icons.format_list_numbered_rounded,
+                label: l10n.searchResultsCount(settings.searchMaxResults),
+                subtitle: l10n.searchEngineHint,
+                value: settings.searchMaxResults.toDouble(),
+                min: 1,
+                max: 10,
+                divisions: 9,
+                display: '${settings.searchMaxResults}',
+                onChanged: (v) => ref
+                    .read(appSettingsProvider.notifier)
+                    .update((s) => s.copyWith(searchMaxResults: v.round())),
               ),
             ],
           ),
@@ -499,6 +554,135 @@ class SettingsScreen extends ConsumerWidget {
     } on Object {
       if (context.mounted) context.showNotice(l10n.copied);
     }
+  }
+
+  String _engineLabel(String id) => switch (id) {
+    'brave' => 'Brave Search',
+    'searxng' => 'SearXNG',
+    _ => 'Tavily',
+  };
+
+  Future<void> _showEnginePicker(BuildContext context, WidgetRef ref) async {
+    final l10n = context.l10n;
+    final current = ref.read(appSettingsProvider).searchEngine;
+    final selected = await AppSheet.show<String>(
+      context,
+      title: l10n.searchEngine,
+      subtitle: l10n.searchEngineHint,
+      builder: (context) => [
+        for (final engine in SearchEngines.all)
+          SheetTile(
+            icon: engine.requiresKey
+                ? Icons.cloud_outlined
+                : Icons.dns_outlined,
+            label: engine.label,
+            subtitle: engine.requiresKey
+                ? (ref
+                          .read(searchKeysProvider.notifier)
+                          .hasKey(engine.id)
+                      ? l10n.keySaved
+                      : l10n.keyMissing)
+                : l10n.searchEngineBaseUrlHint,
+            selected: current == engine.id,
+            trailing: current == engine.id
+                ? Icon(
+                    Icons.check_rounded,
+                    size: 18,
+                    color: context.palette.accent,
+                  )
+                : null,
+            onTap: () => Navigator.pop(context, engine.id),
+          ),
+      ],
+    );
+    if (selected != null && context.mounted) {
+      await ref
+          .read(appSettingsProvider.notifier)
+          .update((s) => s.copyWith(searchEngine: selected));
+    }
+  }
+
+  Future<void> _editSearchKey(
+    BuildContext context,
+    WidgetRef ref,
+    String engineId,
+  ) async {
+    final l10n = context.l10n;
+    final controller = TextEditingController(
+      text: ref.read(searchKeysProvider.notifier).keyFor(engineId) ?? '',
+    );
+    final save = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(l10n.searchEngineKey),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          obscureText: false,
+          autocorrect: false,
+          style: const TextStyle(fontFamily: 'JetBrainsMono', fontSize: 13),
+          decoration: InputDecoration(
+            hintText: l10n.searchEngineKeyHint,
+            helperText: l10n.apiKeyStoredSecurely,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(l10n.cancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(l10n.save),
+          ),
+        ],
+      ),
+    );
+    if (save == true) {
+      await ref
+          .read(searchKeysProvider.notifier)
+          .save(engineId, controller.text.trim());
+      if (context.mounted) context.showNotice(l10n.keySaved);
+    }
+    controller.dispose();
+  }
+
+  Future<void> _editSearchBaseUrl(BuildContext context, WidgetRef ref) async {
+    final l10n = context.l10n;
+    final controller = TextEditingController(
+      text: ref.read(appSettingsProvider).searchBaseUrl,
+    );
+    final save = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(l10n.searchEngineBaseUrl),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          keyboardType: TextInputType.url,
+          decoration: InputDecoration(
+            hintText: l10n.searchEngineBaseUrlHint,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(l10n.cancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(l10n.save),
+          ),
+        ],
+      ),
+    );
+    if (save == true) {
+      await ref
+          .read(appSettingsProvider.notifier)
+          .update((s) => s.copyWith(searchBaseUrl: controller.text.trim()));
+      if (context.mounted) context.showNotice(l10n.saved);
+    }
+    controller.dispose();
   }
 
   Future<void> _importJson(BuildContext context, WidgetRef ref) async {

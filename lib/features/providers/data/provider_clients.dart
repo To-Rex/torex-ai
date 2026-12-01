@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../../../core/errors/failure.dart';
+import '../../search/domain/search_models.dart';
 import '../domain/provider_contract.dart';
 import '../domain/provider_models.dart';
 
@@ -235,8 +236,15 @@ class OpenAiCompatibleClient extends BaseHttpProvider {
         final content =
             (delta is Map ? delta['content'] : null) ??
             (message is Map ? message['content'] : null);
+        // A chunk can carry text and citations together; dropping the
+        // citations because text came first would lose the sources entirely.
+        final citations = _citationsIn(target: delta ?? message);
         if (content != null && content.toString().isNotEmpty) {
-          return StreamDelta(content: content.toString(), model: model);
+          return StreamDelta(
+            content: content.toString(),
+            model: model,
+            citations: citations.isEmpty ? null : citations,
+          );
         }
         // Deploy (and other gateways) stream the model's thinking separately.
         final reasoning =
@@ -245,6 +253,9 @@ class OpenAiCompatibleClient extends BaseHttpProvider {
             (message is Map ? message['reasoning_content'] : null);
         if (reasoning != null && reasoning.toString().isNotEmpty) {
           return StreamDelta(reasoning: reasoning.toString(), model: model);
+        }
+        if (citations.isNotEmpty) {
+          return StreamDelta(citations: citations, model: model);
         }
         if (model != null) return StreamDelta(model: model);
       }
@@ -432,6 +443,10 @@ class GeminiClient extends BaseHttpProvider {
         if (r.temperature != null) 'temperature': r.temperature,
         if (r.maxTokens != null) 'maxOutputTokens': r.maxTokens,
       },
+      // Google's own browsing, requested as a tool rather than a flag.
+      if (r.webSearch) 'tools': [
+        {'google_search': const {}},
+      ],
     };
   }
 
@@ -462,6 +477,7 @@ class GeminiClient extends BaseHttpProvider {
         message: describeFailureBody(json),
       );
     }
+    final grounded = _geminiCitations(json);
     final candidates = json['candidates'];
     if (candidates is List && candidates.isNotEmpty) {
       final candidate = candidates.first;
@@ -477,12 +493,13 @@ class GeminiClient extends BaseHttpProvider {
               }
             }
             if (buffer.isNotEmpty) {
-              return StreamDelta(content: buffer.toString());
+              return StreamDelta(content: buffer.toString(), citations: grounded);
             }
           }
         }
       }
     }
+    if (grounded.isNotEmpty) return StreamDelta(citations: grounded);
     return null;
   }
 }
@@ -523,6 +540,58 @@ String normalizeBase(String base) {
     value = value.substring(0, value.length - 1);
   }
   return value;
+}
+
+/// Pulls `url_citation` annotations out of an OpenAI-compatible chunk.
+List<SearchResult> _citationsIn({Object? target}) {
+  if (target is! Map) return const [];
+  final annotations = target['annotations'];
+  if (annotations is! List) return const [];
+
+  final out = <SearchResult>[];
+  for (final raw in annotations.whereType<Map>()) {
+    if (raw['type'] != 'url_citation') continue;
+    final citation = raw['url_citation'];
+    final url = (citation is Map ? citation['url'] : raw['url'])?.toString();
+    final title = (citation is Map ? citation['title'] : raw['title'])?.toString();
+    if (url == null || !url.startsWith('http')) continue;
+    out.add(
+      SearchResult(
+        title: (title ?? '').trim().isEmpty ? url : title!.trim(),
+        url: url,
+        snippet: (citation is Map ? citation['content']?.toString() : null) ?? '',
+      ),
+    );
+  }
+  return out;
+}
+
+/// Gemini reports grounding per candidate.
+List<SearchResult> _geminiCitations(Map<String, dynamic> json) {
+  final candidates = json['candidates'];
+  if (candidates is! List) return const [];
+  final out = <SearchResult>[];
+  final seen = <String>{};
+  for (final candidate in candidates.whereType<Map>()) {
+    final meta = candidate['groundingMetadata'];
+    if (meta is! Map) continue;
+    final chunks = meta['groundingChunks'];
+    if (chunks is! List) continue;
+    for (final chunk in chunks.whereType<Map>()) {
+      final web = chunk['web'];
+      if (web is! Map) continue;
+      final url = web['uri']?.toString();
+      if (url == null || !url.startsWith('http') || !seen.add(url)) continue;
+      out.add(
+        SearchResult(
+          title: web['title']?.toString() ?? url,
+          url: url,
+          snippet: '',
+        ),
+      );
+    }
+  }
+  return out;
 }
 
 /// Splits `data:image/png;base64,AAAA` into its media type and payload.

@@ -36,3 +36,38 @@ String deriveChatTitle(String content) {
   final firstLine = cleaned.split(' ').take(12).join(' ');
   return truncate(firstLine, 64);
 }
+
+
+/// Builds the text used to search the web for an answer.
+///
+/// A bare "how much does it cost?" is meaningless out of context, so the
+/// previous user turn is prepended when the new one looks like a follow-up
+/// (short, or opening with a pronoun or a conjunction).
+String buildSearchQuery(String latest, {String? previous}) {
+  final current = latest
+      .replaceAll(RegExp(r'```[\s\S]*?```'), ' ')
+      .replaceAll(RegExp(r'[#>*_`]'), '')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+  if (current.isEmpty) return '';
+
+  final prev = (previous ?? '')
+      .replaceAll(RegExp(r'```[\s\S]*?```'), ' ')
+      .replaceAll(RegExp(r'[#>*_`]'), '')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+
+  final looksLikeFollowUp =
+      current.split(' ').length <= 6 ||
+      RegExp(
+        r'^(va|u|bu|shu|unda|keyin|yana|and|but|so|then|it|this|that|what about|а если|и что)',
+        caseSensitive: false,
+      ).hasMatch(current);
+
+  final query = looksLikeFollowUp && prev.isNotEmpty
+      ? '$prev $current'
+      : current;
+
+  // Search engines work best under ~200 characters.
+  return query.length > 240 ? query.substring(0, 240) : query;
+}
