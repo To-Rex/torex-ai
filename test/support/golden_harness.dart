@@ -6,6 +6,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+/// Testda emoji uchun ishlatiladigan shrift oilasi (Android'dagi Noto Color Emoji).
+const emojiFamily = 'NotoColorEmoji';
+
 /// Loads the bundled variable fonts into the test environment so golden
 /// screenshots render real typography instead of fallback boxes.
 Future<void> loadAppFonts() async {
@@ -25,6 +28,9 @@ Future<void> loadAppFonts() async {
   await load('Inter', ['assets/fonts/InterVariable.ttf']);
   await load('InstrumentSerif', ['assets/fonts/InstrumentSerif-Regular.ttf']);
   await load('JetBrainsMono', ['assets/fonts/JetBrainsMono-Variable.ttf']);
+  // Ixtiyoriy: do'kon kadrlarida emoji to'rtburchak bo'lib chiqmasligi uchun.
+  // Fayl tool/fetch_store_fonts.sh bilan yuklanadi va commit qilinmaydi.
+  await load(emojiFamily, ['.dart_tool/store_fonts/NotoColorEmoji.ttf']);
 
   // Material icons ship with the SDK, not the app, so locate them relative to
   // the running `flutter` binary instead of hard-coding a developer path.

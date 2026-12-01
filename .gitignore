@@ -41,5 +41,11 @@ assets/demo_keys.json
 # Test artefacts
 coverage/
 
-# Store screenshots are regenerated from code: flutter test test/store_screenshots_test.dart
-store/
+# Do'kon rasmlari. Xom ekranlar va iOS kadrlari koddan qayta yaratiladi:
+#   flutter test test/store_screenshots_test.dart
+# Play'ga yuklanadigan tayyor kadrlar (store/play) va Kadr Studio spec'i
+# (store/kadr.json) commit qilinadi; preview.png faqat ko'zdan kechirish uchun.
+store/*
+!store/kadr.json
+!store/play/
+store/play/preview.png

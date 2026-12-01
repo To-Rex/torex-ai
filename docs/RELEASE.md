@@ -97,7 +97,7 @@ can never drift from the real UI.
 | --- | --- | --- |
 | App Store 6.7" | 1290×2796 | `store/ios_6.7/01…05.png` |
 | App Store 6.5" | 1242×2688 | `store/ios_6.5/01…05.png` |
-| Play phone | 1442×3122 | `store/android_phone/01…05.png` |
+| Play phone | 1080×1920 | `store/play/<til>/android/01…04.png` (Kadr Studio) |
 
 Regenerate after UI changes:
 

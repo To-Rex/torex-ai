@@ -1,14 +1,19 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.VIBRATE"/>
-    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>
-    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
-        android:maxSdkVersion="32"/>
+    <!-- Galereya ruxsati (READ_MEDIA_IMAGES / READ_EXTERNAL_STORAGE) yo'q:
+         rasm image_picker orqali tizim Photo Picker'idan, fayl esa SAF orqali
+         olinadi, ikkalasiga ham ruxsat kerak emas. Play bu ruxsatlar uchun
+         alohida deklaratsiya so'raydi va kam ishlatilsa rad etadi. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <queries>
         <intent>
             <action android:name="android.intent.action.GET_CONTENT"/>
             <data android:mimeType="*/*"/>
+        </intent>
+        <!-- speech_to_text: Android 11+ da tanib olish xizmatini ko'rish uchun. -->
+        <intent>
+            <action android:name="android.speech.RecognitionService"/>
         </intent>
     </queries>
     <application

@@ -7,9 +7,9 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-// Release signing material is read from android/key.properties, which is
-// git-ignored. The file is created by tool/setup_android_signing.sh and must
-// never be committed: a keystore plus its password is the app's identity.
+// Release imzosi android/key.properties dan o'qiladi. Fayl va keystore
+// repoda ataylab saqlanadi (android/keystore/README.md). Fayl bo'lmasa
+// (fork, CI) release build debug kalit bilan imzolanadi.
 val keystoreProperties = Properties()
 val keystorePropertiesFile = rootProject.file("key.properties")
 if (keystorePropertiesFile.exists()) {

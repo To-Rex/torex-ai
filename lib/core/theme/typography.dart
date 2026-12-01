@@ -13,6 +13,10 @@ class AppTypography {
   static const String display = 'InstrumentSerif';
   static const String mono = 'JetBrainsMono';
 
+  /// Instrument Serif'da kirill harflari yo'q. Bu ro'yxat bo'lmasa, ruscha
+  /// sarlavhalar tasodifiy tizim shriftida (testda esa to'rtburchak) chiqadi.
+  static const List<String> displayFallback = [ui];
+
   static TextTheme textTheme(Palette p, double scale) {
     TextStyle t(
       double size,
@@ -35,6 +39,7 @@ class AppTypography {
 
     final display1 = TextStyle(
       fontFamily: display,
+      fontFamilyFallback: displayFallback,
       fontSize: 34 * scale,
       height: 1.12,
       letterSpacing: -0.4,
@@ -86,6 +91,7 @@ class MarkdownTheme {
 
   TextStyle get h1 => body.copyWith(
     fontFamily: AppTypography.display,
+    fontFamilyFallback: AppTypography.displayFallback,
     fontSize: 30 * scale,
     height: 1.25,
     fontWeight: FontWeight.w400,
@@ -93,6 +99,7 @@ class MarkdownTheme {
 
   TextStyle get h2 => body.copyWith(
     fontFamily: AppTypography.display,
+    fontFamilyFallback: AppTypography.displayFallback,
     fontSize: 26 * scale,
     height: 1.28,
     fontWeight: FontWeight.w400,

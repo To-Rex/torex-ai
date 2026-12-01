@@ -5,11 +5,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [1.5.0] — 2026-12-01
 
+### Play Market'ga tayyorlash
+- Galereya ruxsatlari (`READ_MEDIA_IMAGES`, `READ_EXTERNAL_STORAGE`) olib
+  tashlandi: rasm tizim Photo Picker'idan, fayl SAF orqali olinadi. Play bu
+  ruxsatlar uchun deklaratsiya so'raydi.
+- Ovozli kiritish uchun `RecognitionService` so'rovi qo'shildi (Android 11+).
+- Ruscha sarlavhalar endi Inter bilan chiqadi: Instrument Serif'da kirill yo'q.
+- Play kadrlari Kadr Studio'da: 1080×1920, alpha'siz, uz/ru/en, feature
+  graphic va 512 ikonka. Oldingi 1442×3122 kadrlar 2:1 nisbatdan uzun edi.
+- Play qisqa tavsifi 95 belgidan 80 dan kam belgiga tushirildi, uz va ru
+  matnlari qo'shildi.
+- `pubspec.yaml` versiyasi `1.5.0+1` ga keltirildi.
+
 ### Added
 Release engineering and store assets.
 
 - **Android release signing.** A 4096-bit RSA key (valid to 2054) with a
-  git-ignored `key.properties`; `flutter build appbundle --release` produces a
+  `key.properties` (later committed on purpose, see `android/keystore/README.md`); `flutter build appbundle --release` produces a
   correctly signed 74 MB AAB. R8 minification and shrinking enabled with
   hand-written keep rules for the plugins and sqlite3.
 - **Store screenshots** rendered by the app at exact store sizes: 1290×2796

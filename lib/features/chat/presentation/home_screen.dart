@@ -241,6 +241,7 @@ class _HomeBody extends ConsumerWidget {
                           l10n.homeHeadline,
                           style: TextStyle(
                             fontFamily: AppTypography.display,
+                            fontFamilyFallback: AppTypography.displayFallback,
                             fontSize: 38,
                             height: 1.08,
                             letterSpacing: -0.8,

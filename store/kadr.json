@@ -1,0 +1,116 @@
+{
+  "$schema": "https://kadr-studio.pages.dev/schema/shots.schema.json",
+  "version": 1,
+  "_izoh": "Google Play kadrlari. Xom ekranlar: flutter test test/store_screenshots_test.dart → store/raw/android/<til>/. Chizish: node ~/own_projects/kadr-studio/scripts/cli.mjs shots store/kadr.json --out store/play --no-project",
+  "name": "torex",
+  "targets": [
+    "android"
+  ],
+  "statusBar": "auto",
+  "theme": {
+    "background": "#101113",
+    "gradient": "#1E2125",
+    "gradientAngle": 180,
+    "title": "#F2A94C",
+    "subtitle": "#F3F1ED",
+    "font": "Inter",
+    "fontFile": "../assets/fonts/InterVariable.ttf",
+    "align": "center"
+  },
+  "layout": "straight",
+  "pages": [
+    {
+      "title": {
+        "uz": "Barcha AI modellar\nbir joyda",
+        "ru": "Все ИИ-модели\nв одном месте",
+        "en": "Every AI model\nin one place"
+      },
+      "subtitle": {
+        "uz": "O‘z API kalitingiz bilan ishlang",
+        "ru": "Работайте со своим API-ключом",
+        "en": "Work with your own API key"
+      },
+      "screenshot": "raw/android/{locale}/01_home.png"
+    },
+    {
+      "title": {
+        "uz": "Kod, jadval\nva formulalar",
+        "ru": "Код, таблицы\nи формулы",
+        "en": "Code, tables\nand formulas"
+      },
+      "subtitle": {
+        "uz": "Javob real vaqtda yoziladi",
+        "ru": "Ответ появляется сразу",
+        "en": "Answers stream in real time"
+      },
+      "screenshot": "raw/android/{locale}/02_chat.png"
+    },
+    {
+      "title": {
+        "uz": "Suhbatlar\ntartibli",
+        "ru": "Чаты\nпо проектам",
+        "en": "Organised\nby project"
+      },
+      "subtitle": {
+        "uz": "Loyiha va jildlarga ajrating",
+        "ru": "Раскладывайте чаты по проектам",
+        "en": "Group chats into projects"
+      },
+      "screenshot": "raw/android/{locale}/03_projects.png"
+    },
+    {
+      "title": {
+        "uz": "Ma’lumotlar\nqurilmangizda",
+        "ru": "Данные остаются\nна устройстве",
+        "en": "Your data stays\non your device"
+      },
+      "subtitle": {
+        "uz": "Hisob yo‘q, kuzatuv yo‘q",
+        "ru": "Без аккаунта и слежки",
+        "en": "No account, no tracking"
+      },
+      "screenshot": "raw/android/{locale}/04_privacy.png"
+    }
+  ],
+  "icon": {
+    "source": "../ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-1024x1024@1x.png",
+    "background": "#101113",
+    "padding": 0
+  },
+  "featureGraphic": {
+    "title": {
+      "uz": "Barcha AI modellar\nbir joyda",
+      "ru": "Все ИИ-модели\nв одном месте",
+      "en": "Every AI model\nin one place"
+    },
+    "subtitle": {
+      "uz": "O‘z kalitingiz, o‘z qurilmangiz",
+      "ru": "Ваш ключ, ваше устройство",
+      "en": "Your key, your device"
+    },
+    "screenshot": "raw/android/{locale}/01_home.png"
+  },
+  "listing": {
+    "uz": {
+      "play": {
+        "title": "Torex AI",
+        "short": "O‘z API kalitingiz bilan AI modellar bilan suhbat. Hisobsiz, qurilmada.",
+        "full": "Torex AI — ishlatadigan barcha AI modellaringiz uchun bitta xotirjam joy. Ma’lumotlar qurilmada qoladi.\n\nO‘z kalitingiz bilan\nOpenAI, Anthropic Claude, Google Gemini, DeepSeek, xAI Grok, Mistral, OpenRouter, Deploy yoki istalgan OpenAI-mos serverga ulaning. Asosiy URL, sarlavhalar va model ro‘yxatini o‘zingiz belgilaysiz. Hisob ochish va obuna shart emas.\n\nMa’lumotlar sizniki\nSuhbatlar, loyihalar va fayllar qurilmangizda saqlanadi. API kalitlar Android Keystore’da shifrlangan. So‘rovlar telefoningizdan to‘g‘ridan-to‘g‘ri siz tanlagan provayderga boradi, bizning serverlarimiz orqali emas. Analitika va kuzatuv yo‘q.\n\nHaqiqiy suhbat uchun\n• Javob real vaqtda yoziladi: to‘xtatish, qayta yaratish, tahrirlab qayta yuborish\n• To‘liq Markdown: sarlavhalar, jadvallar, iqtiboslar, havolalar va LaTeX formulalar\n• Rangli kod bloklari, bir bosishda nusxalanadi\n• Rasm, PDF va kod biriktirish: hujjat matn sifatida o‘qiladi, rasm vision modelga boradi\n• Bitta savolga bir nechta javob varianti va ular orasida almashish\n• Fikrlaydigan modellarning mulohazasi alohida yig‘iladigan blokda\n\nTartibli ishlash\nLoyihalar, jildlar, qadash, arxiv va barcha xabarlar bo‘yicha qidiruv. Saqlangan promptlar kutubxonasi sevimli ko‘rsatmalaringizni bir bosishda beradi.\n\nO‘zingizga moslang\nYorug‘, qorong‘i va to‘liq qora tungi mavzular. To‘rtta aksent rangi, uchta matn o‘lchami. O‘zbekcha, ruscha va inglizcha — qayta ishga tushirmasdan almashadi.\n\nMaxfiylik\nHisob yo‘q, bulut yo‘q, kuzatuv yo‘q. Hammasini JSON yoki to‘liq zip zaxira sifatida eksport qiling va xohlagan payt o‘chiring.\n\nTorex AI OpenAI, Anthropic, Google, xAI yoki Meta bilan bog‘liq emas. Barcha savdo belgilari egalariga tegishli. Tanlangan provayder hisoblagan API xarajatlari uchun o‘zingiz javob berasiz."
+      }
+    },
+    "ru": {
+      "play": {
+        "title": "Torex AI",
+        "short": "Чат с ИИ-моделями на вашем API-ключе. Без аккаунта, данные на устройстве.",
+        "full": "Torex AI — одно спокойное место для всех ИИ-моделей, которыми вы пользуетесь. Данные остаются на устройстве.\n\nСо своим ключом\nПодключайте OpenAI, Anthropic Claude, Google Gemini, DeepSeek, xAI Grok, Mistral, OpenRouter, Deploy или любой OpenAI-совместимый сервер. Базовый URL, заголовки и список моделей настраиваете сами. Без аккаунта и подписки.\n\nВаши данные — ваши\nЧаты, проекты и вложения хранятся на устройстве. API-ключи зашифрованы в Android Keystore. Запросы идут с телефона напрямую к выбранному провайдеру, а не через наши серверы. Никакой аналитики и слежки.\n\nДля настоящих разговоров\n• Ответ в реальном времени: остановка, повтор, правка и повторная отправка\n• Полный Markdown: заголовки, таблицы, цитаты, ссылки и формулы LaTeX\n• Блоки кода с подсветкой, копирование в одно касание\n• Вложения: изображения, PDF и код; документы читаются как текст, изображения уходят в vision-модели\n• Несколько вариантов ответа и переключение между ними\n• Рассуждения моделей — в отдельном сворачиваемом блоке\n\nВсё по полочкам\nПроекты, папки, закрепление, архив и поиск по всем сообщениям. Библиотека промптов держит любимые инструкции под рукой.\n\nПод себя\nСветлая, тёмная и чёрная ночная темы. Четыре акцентных цвета, три размера текста. Узбекский, русский и английский — переключение без перезапуска.\n\nПриватность\nБез аккаунта, без облака, без слежки. Экспортируйте всё в JSON или полную zip-копию и удаляйте, когда захотите.\n\nTorex AI не связан с OpenAI, Anthropic, Google, xAI или Meta. Все товарные знаки принадлежат их владельцам. Расходы на API у выбранного провайдера оплачиваете вы."
+      }
+    },
+    "en": {
+      "play": {
+        "title": "Torex AI",
+        "short": "Chat with AI models using your own API key. No account, data stays on device.",
+        "full": "Torex AI is one calm place for every AI model you use. Your data stays on your device.\n\nBring your own key\nConnect OpenAI, Anthropic Claude, Google Gemini, DeepSeek, xAI Grok, Mistral, OpenRouter, Deploy, or any OpenAI-compatible endpoint. Set your own base URL, headers and model list. No account, no subscription, no middleman.\n\nYour data stays yours\nChats, projects and attachments live on your device. API keys are encrypted in the Android Keystore. Requests go straight from your phone to the provider you chose, never through our servers. No analytics and no tracking.\n\nBuilt for real conversations\n• Real-time streaming with stop, regenerate and edit-and-resend\n• Full Markdown: headings, tables, quotes, links and LaTeX formulas\n• Syntax-highlighted code blocks you can copy in one tap\n• Attach images, PDFs and code; documents are read as text, pictures go to vision models\n• Generate alternative answers and switch between them\n• Reasoning models show their thinking in a separate, collapsible block\n\nOrganised the way you think\nProjects, folders, pinning, archiving and search across every message. A saved prompt library keeps your favourite instructions one tap away.\n\nMake it yours\nLight, dark and pure-black night themes. Four accents. Three text sizes. Uzbek, Russian and English, switching instantly without a restart.\n\nPrivate by design\nNo account. No cloud. No tracking. Export everything as JSON or a full zip backup whenever you like, and delete it just as easily.\n\nTorex AI is not affiliated with OpenAI, Anthropic, Google, xAI or Meta. All trademarks belong to their owners. You are responsible for the API usage billed by your chosen provider."
+      }
+    }
+  }
+}
