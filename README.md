@@ -33,6 +33,7 @@ API kalitlar esa Keychain / Keystore ichida shifrlanadi.
 | **Promptlar** | 10 tayyor shablon + o‘zingiznikini yaratish, tahrirlash, statistika |
 | **Zaxira** | JSON import/eksport va to‘liq zip snapshot (baza + fayllar + sozlamalar) |
 | **Formula** | LaTeX `$inline$` va `$$blok$$` ko‘rinishida |
+| **Veb-qidiruv** | Provayder o‘zi qidira olsa — o‘zi; aks holda Tavily / Brave / SearXNG. Manbalar javob ostida |
 | **Maxfiylik** | Local-first (Drift/SQLite), kalitlar platforma keychain’ida, telemetriya yo‘q |
 | **Lokalizatsiya** | O‘zbekcha (standart), Русский, English — qayta ishga tushirmasdan almashadi |
 | **Mavzular** | Light, Dark, Night (OLED), System — silliq o‘tishlar, doimiy saqlash |

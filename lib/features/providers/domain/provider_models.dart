@@ -58,6 +58,7 @@ class ProviderModel {
     this.label,
     this.reasoning = false,
     this.reasoningEfforts = const [],
+    this.serverSearch = false,
   });
 
   final String id;
@@ -69,6 +70,9 @@ class ProviderModel {
   /// Effort levels the provider documents for this model, in display order.
   final List<ReasoningEffort> reasoningEfforts;
 
+  /// The provider can run a web search itself and return citations.
+  final bool serverSearch;
+
   String get displayName => (label?.trim().isNotEmpty ?? false) ? label! : id;
 
   Map<String, dynamic> toJson() => {
@@ -77,6 +81,7 @@ class ProviderModel {
     if (reasoning) 'reasoning': true,
     if (reasoningEfforts.isNotEmpty)
       'reasoningEfforts': reasoningEfforts.map((e) => e.wire).toList(),
+    if (serverSearch) 'serverSearch': true,
   };
 
   static ProviderModel fromJson(Object? json) {
@@ -91,6 +96,7 @@ class ProviderModel {
         label: json['label']?.toString(),
         reasoning: json['reasoning'] == true || efforts.isNotEmpty,
         reasoningEfforts: efforts,
+        serverSearch: json['serverSearch'] == true,
       );
     }
     return const ProviderModel(id: '');

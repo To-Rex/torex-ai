@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import '../../search/domain/search_models.dart';
+
 /// A single incremental chunk emitted while a reply streams in.
 ///
 /// [reasoning] carries a model's private chain of thought (Deploy and other
@@ -11,12 +13,16 @@ class StreamDelta {
     this.reasoning,
     this.model,
     this.done = false,
+    this.citations,
   });
 
   final String? content;
   final String? reasoning;
   final String? model;
   final bool done;
+
+  /// Pages the provider says it used, when it browsed on its own.
+  final List<SearchResult>? citations;
 }
 
 /// Raised when the user (or the app) aborts an in-flight generation.
@@ -93,6 +99,7 @@ class CompletionRequest {
     this.maxTokens,
     this.stream = true,
     this.reasoningEffort,
+    this.webSearch = false,
   });
 
   final String model;
@@ -103,6 +110,9 @@ class CompletionRequest {
 
   /// Forwarded as `reasoning_effort` when the provider supports it.
   final String? reasoningEffort;
+
+  /// Ask the provider to browse on its side (`web_search_options`).
+  final bool webSearch;
 
   Map<String, dynamic> toJson({String? system}) {
     return {
@@ -115,6 +125,9 @@ class CompletionRequest {
       if (temperature != null) 'temperature': temperature,
       if (maxTokens != null) 'max_tokens': maxTokens,
       if (reasoningEffort != null) 'reasoning_effort': reasoningEffort,
+      // Only sent when the user asked for search; the field is omitted
+      // entirely otherwise so plain requests stay byte-identical.
+      if (webSearch) 'web_search_options': const {},
       'stream': stream,
     };
   }

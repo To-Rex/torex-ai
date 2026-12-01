@@ -3,6 +3,35 @@
 All notable changes to Torex AI are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.6.0] — 2026-12-01
+
+### Added
+- **Web search, both ways, chosen automatically.** When the selected model can
+  browse on the provider's side the answer is requested with
+  `web_search_options` (OpenAI-compatible) or a `google_search` tool (Gemini),
+  and the provider's own citations are collected. When it cannot, the app
+  searches through Tavily, Brave or a self-hosted SearXNG and injects the pages
+  as bounded context.
+- Capability is declared per model (`serverSearch`) and confirmed once by a
+  one-token probe, cached per provider/model. An unsupported field is rejected
+  before generation, so probing costs nothing.
+- Sources row under every grounded answer: numbered filters, domain, a `+N`
+  sheet with snippets, and tap to open the page.
+- "Searching the web…" state between sending and the first token.
+- Per-conversation globe toggle in the composer; Settings gains a Web search
+  section with the engine choice, its key, a SearXNG base URL and the result
+  count.
+- Search credentials live in the same keychain as provider keys.
+
+### Schema
+- v5 adds `messages.search_json` so provenance survives a restart.
+
+### Notes
+- Only the last few exchanges of the search context are injected, and results
+  are truncated, because every injected page is billed as input tokens.
+- Follow-up questions are combined with the previous turn, so "and its price?"
+  searches for the thing it refers to.
+
 ## [1.5.0] — 2026-12-01
 
 ### Added

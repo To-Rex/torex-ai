@@ -50,6 +50,10 @@ class AppSettings {
     this.temperature = 0.7,
     this.maxTokens = 2048,
     this.imageHistoryTurns = 2,
+    this.webSearchEnabled = false,
+    this.searchEngine = 'tavily',
+    this.searchBaseUrl = '',
+    this.searchMaxResults = 5,
     this.systemPrompt = '',
     this.defaultProviderId,
     this.defaultModelId,
@@ -71,6 +75,18 @@ class AppSettings {
 
   /// How many recent user turns keep their images when a request is built.
   final int imageHistoryTurns;
+
+  /// Master switch: may the app reach the web for an answer?
+  final bool webSearchEnabled;
+
+  /// Preferred engine id; the others are tried in order if it has no key.
+  final String searchEngine;
+
+  /// Needed by SearXNG, ignored by hosted engines.
+  final String searchBaseUrl;
+
+  /// How many pages are injected as context.
+  final int searchMaxResults;
   final String systemPrompt;
   final String? defaultProviderId;
   final String? defaultModelId;
@@ -94,6 +110,10 @@ class AppSettings {
     double? temperature,
     int? maxTokens,
     int? imageHistoryTurns,
+    bool? webSearchEnabled,
+    String? searchEngine,
+    String? searchBaseUrl,
+    int? searchMaxResults,
     String? systemPrompt,
     String? defaultProviderId,
     String? defaultModelId,
@@ -114,6 +134,10 @@ class AppSettings {
       temperature: temperature ?? this.temperature,
       maxTokens: maxTokens ?? this.maxTokens,
       imageHistoryTurns: imageHistoryTurns ?? this.imageHistoryTurns,
+      webSearchEnabled: webSearchEnabled ?? this.webSearchEnabled,
+      searchEngine: searchEngine ?? this.searchEngine,
+      searchBaseUrl: searchBaseUrl ?? this.searchBaseUrl,
+      searchMaxResults: searchMaxResults ?? this.searchMaxResults,
       systemPrompt: systemPrompt ?? this.systemPrompt,
       defaultProviderId: defaultProviderId ?? this.defaultProviderId,
       defaultModelId: clearDefaultModel
@@ -137,6 +161,10 @@ class AppSettings {
     'temperature': temperature.toString(),
     'maxTokens': maxTokens.toString(),
     'imageHistoryTurns': imageHistoryTurns.toString(),
+    'webSearchEnabled': webSearchEnabled.toString(),
+    'searchEngine': searchEngine,
+    'searchBaseUrl': searchBaseUrl,
+    'searchMaxResults': searchMaxResults.toString(),
     'systemPrompt': systemPrompt,
     'defaultProviderId': ?defaultProviderId,
     'defaultModelId': ?defaultModelId,
@@ -164,6 +192,10 @@ class AppSettings {
       temperature: parseDouble(map['temperature'], 0.7).clamp(0, 2),
       maxTokens: parseInt(map['maxTokens'], 2048),
       imageHistoryTurns: parseInt(map['imageHistoryTurns'], 2).clamp(0, 6),
+      webSearchEnabled: map['webSearchEnabled'] == 'true',
+      searchEngine: (map['searchEngine'] ?? 'tavily'),
+      searchBaseUrl: map['searchBaseUrl'] ?? '',
+      searchMaxResults: parseInt(map['searchMaxResults'], 5).clamp(1, 10),
       systemPrompt: map['systemPrompt'] ?? '',
       defaultProviderId: map['defaultProviderId'],
       defaultModelId: map['defaultModelId'],

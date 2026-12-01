@@ -91,6 +91,9 @@ class Messages extends Table {
   BoolColumn get variantActive => boolean().withDefault(const Constant(true))();
   IntColumn get variantIndex => integer().withDefault(const Constant(0))();
 
+  /// JSON of the web search that supported this answer, if any.
+  TextColumn get searchJson => text().nullable()();
+
   IntColumn get status => integer().withDefault(const Constant(0))();
   TextColumn get errorKind => text().nullable()();
   IntColumn get tokenCount => integer().nullable()();

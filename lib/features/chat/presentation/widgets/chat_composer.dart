@@ -20,6 +20,7 @@ class ChatComposer extends ConsumerStatefulWidget {
     this.onAttach,
     this.onVoice,
     this.onPrompts,
+    this.onToggleSearch,
     this.leading,
     this.onStop,
     this.isStreaming = false,
@@ -38,6 +39,7 @@ class ChatComposer extends ConsumerStatefulWidget {
   final VoidCallback? onAttach;
   final VoidCallback? onVoice;
   final VoidCallback? onPrompts;
+  final VoidCallback? onToggleSearch;
   final Widget? leading;
   final VoidCallback? onStop;
   final bool isStreaming;
@@ -193,6 +195,19 @@ class ChatComposerState extends ConsumerState<ChatComposer> {
                           onTap: widget.onVoice,
                         ),
                       ],
+                      if (widget.onToggleSearch != null) ...[
+                        const SizedBox(width: 2),
+                        _ComposerIconButton(
+                          icon: Icons.public_rounded,
+                          tooltip: context.l10n.webSearch,
+                          active: ref.watch(
+                            appSettingsProvider.select(
+                              (s) => s.webSearchEnabled,
+                            ),
+                          ),
+                          onTap: widget.onToggleSearch,
+                        ),
+                      ],
                       if (widget.onPrompts != null) ...[
                         const SizedBox(width: 2),
                         _ComposerIconButton(
@@ -299,11 +314,15 @@ class _ComposerIconButton extends StatelessWidget {
     required this.icon,
     required this.tooltip,
     required this.onTap,
+    this.active = false,
   });
 
   final IconData icon;
   final String tooltip;
   final VoidCallback? onTap;
+
+  /// Highlighted state, used by the web-search toggle.
+  final bool active;
 
   @override
   Widget build(BuildContext context) {
@@ -319,10 +338,16 @@ class _ComposerIconButton extends StatelessWidget {
           alignment: Alignment.center,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            border: Border.all(color: p.hairline),
-            color: p.isLight ? p.surfaceSunken.withValues(alpha: 0.5) : null,
+            border: Border.all(color: active ? p.accent : p.hairline),
+            color: active
+                ? p.accentSoft
+                : (p.isLight ? p.surfaceSunken.withValues(alpha: 0.5) : null),
           ),
-          child: Icon(icon, size: 18, color: p.inkSecondary),
+          child: Icon(
+            icon,
+            size: 18,
+            color: active ? p.accent : p.inkSecondary,
+          ),
         ),
       ),
     );

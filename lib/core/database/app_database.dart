@@ -51,7 +51,7 @@ class AppDatabase extends _$AppDatabase {
   }
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -68,6 +68,10 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(messages, messages.reasoningContent);
         await m.addColumn(messages, messages.reasoningTokens);
         await m.addColumn(providers, providers.reasoningEffort);
+      }
+      if (from >= 4 && from < 5) {
+        // Web search provenance per answer.
+        await m.addColumn(messages, messages.searchJson);
       }
       if (from >= 3 && from < 4) {
         await m.createTable(reports);

@@ -10,6 +10,8 @@ import '../../features/providers/data/provider_repository.dart';
 import '../../features/providers/domain/provider_models.dart';
 import '../../features/settings/data/settings_repository.dart';
 import '../../features/settings/domain/app_settings.dart';
+import '../../features/web_search/data/search_engines.dart';
+import '../../features/web_search/presentation/search_providers.dart';
 import '../config/app_config.dart';
 import '../database/app_database.dart';
 import '../database/database_epoch.dart';
@@ -304,4 +306,7 @@ final bootstrapProvider = FutureProvider<void>((ref) async {
   await ref
       .read(providerKeysProvider.notifier)
       .load(providers.map((p) => p.id));
+  await ref
+      .read(searchKeysProvider.notifier)
+      .load(SearchEngines.all.map((e) => e.id));
 });

@@ -9,6 +9,7 @@ import '../../../../core/ui/markdown_view.dart';
 import '../../../../core/ui/pressable.dart';
 import '../../../../core/ui/reasoning_block.dart';
 import '../../../attachments/presentation/message_attachments.dart';
+import '../../../web_search/presentation/message_sources.dart';
 import '../../domain/chat_models.dart';
 import '../chat_providers.dart';
 
@@ -141,6 +142,7 @@ class MessageBubble extends ConsumerWidget {
                 ],
               ),
             ),
+          if (!isStreaming) MessageSources(messageId: message.id),
           if (!isStreaming && content.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 8),
