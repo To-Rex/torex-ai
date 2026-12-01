@@ -3,6 +3,22 @@
 All notable changes to Torex AI are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.6.2] — 2026-12-01
+
+### Fixed
+- **CI was running the golden suites.** `flutter test --exclude-tags golden
+  --exclude-tags live` excludes only the second tag: a repeated flag replaces
+  the earlier one. The Linux runner was therefore diffing its own font
+  rasterisation against macOS references and failing on 30 screenshots. CI now
+  passes one value, `"golden,store,live"`, which also keeps the marketing
+  screenshots out.
+
+### Added
+- `test/integration/live_search_flow_test.dart` — the feature end to end with a
+  real Tavily request: the router decides, the pages are injected into the model
+  request, the answer is persisted, and its provenance is read back from the
+  transcript. Tagged `live`.
+
 ## [1.6.1] — 2026-12-01
 
 ### Added

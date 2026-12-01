@@ -155,10 +155,15 @@ boot into `SearchKeysController`. A key the user enters always wins; removing it
 falls back to the bundled one, which the Settings row labels "Demo key" so the
 state is never ambiguous.
 
-**Live testing.** `test/integration/live_tavily_test.dart` is tagged `live` and
-calls the real API with the key from `.env.demo`. It is excluded from CI because
-it costs requests and needs the network, and it skips itself when no key is
-present.
+**Live testing.** `test/integration/live_tavily_test.dart` exercises the engine
+and `test/integration/live_search_flow_test.dart` walks the whole feature —
+router, real Tavily request, context injection, persistence, read-back — with
+the key from `.env.demo`. Both are tagged `live`, skip themselves without a
+credential, and are excluded from CI.
+
+Note the runner's tag semantics: `--exclude-tags a --exclude-tags b` excludes
+only `b`, because a repeated flag replaces the previous one. Pass one
+comma-separated value instead.
 
 The outcome is stored on the message (`messages.search_json`, schema v5), which
 is what lets the transcript show its sources after a restart and lets the reader
