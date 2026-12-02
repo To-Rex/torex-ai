@@ -6,6 +6,7 @@ import '../../../core/theme/dimensions.dart';
 import '../../../core/theme/palette.dart';
 import '../../../core/theme/typography.dart';
 import '../../../core/ui/pressable.dart';
+import '../../../core/ui/responsive.dart';
 import '../../chat/domain/chat_models.dart';
 import '../../chat/presentation/chat_providers.dart';
 import '../../speech/presentation/speech_widgets.dart';
@@ -42,6 +43,7 @@ class BookmarksScreen extends ConsumerWidget {
           onPressed: () => Navigator.pop(context),
         ),
         title: Text(l10n.bookmarksTitle),
+        centerTitle: isWideLayout(context),
       ),
       body: bookmarks.when(
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -50,31 +52,33 @@ class BookmarksScreen extends ConsumerWidget {
           if (items.isEmpty) {
             return _Empty(palette: p);
           }
-          return ListView.builder(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-            itemCount: items.length,
-            itemBuilder: (context, index) {
-              final (message, chatTitle) = items[index];
-              return _BookmarkCard(
-                message: message,
-                chatTitle: chatTitle,
-                onOpen: () {
-                  ref
-                      .read(openChatRequestProvider.notifier)
-                      .request(message.chatId);
-                  Navigator.pop(context);
-                },
-                onRemove: () async {
-                  await ref
-                      .read(chatRepositoryProvider)
-                      .setBookmarked(message.id, false);
-                  ref.invalidate(bookmarksProvider);
-                  if (context.mounted) {
-                    context.showNotice(l10n.bookmarkRemoved);
-                  }
-                },
-              );
-            },
+          return ResponsiveBody(
+            child: ListView.builder(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+              itemCount: items.length,
+              itemBuilder: (context, index) {
+                final (message, chatTitle) = items[index];
+                return _BookmarkCard(
+                  message: message,
+                  chatTitle: chatTitle,
+                  onOpen: () {
+                    ref
+                        .read(openChatRequestProvider.notifier)
+                        .request(message.chatId);
+                    Navigator.pop(context);
+                  },
+                  onRemove: () async {
+                    await ref
+                        .read(chatRepositoryProvider)
+                        .setBookmarked(message.id, false);
+                    ref.invalidate(bookmarksProvider);
+                    if (context.mounted) {
+                      context.showNotice(l10n.bookmarkRemoved);
+                    }
+                  },
+                );
+              },
+            ),
           );
         },
       ),
@@ -117,11 +121,7 @@ class _BookmarkCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                Icon(
-                  Icons.bookmark_rounded,
-                  size: 13,
-                  color: p.accent,
-                ),
+                Icon(Icons.bookmark_rounded, size: 13, color: p.accent),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(

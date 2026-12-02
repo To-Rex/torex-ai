@@ -6,6 +6,7 @@ import '../../../core/theme/dimensions.dart';
 import '../../../core/theme/palette.dart';
 import '../../../core/theme/typography.dart';
 import '../../../core/ui/pressable.dart';
+import '../../../core/ui/responsive.dart';
 import '../../chat/domain/chat_models.dart';
 import '../../chat/presentation/chat_providers.dart';
 import '../domain/cost_models.dart';
@@ -22,17 +23,17 @@ enum CostRange {
 
   const CostRange(this.wire);
   final String wire;
-
 }
 
 /// Every message in every conversation, newest first.
-final allMessagesForCostProvider =
-    FutureProvider<List<ChatMessageEntity>>((ref) async {
-      // Any conversation changing can change the totals, so listen to the list
-      // and re-read when it moves.
-      ref.watch(chatSummariesProvider);
-      return ref.read(chatRepositoryProvider).allMessages();
-    });
+final allMessagesForCostProvider = FutureProvider<List<ChatMessageEntity>>((
+  ref,
+) async {
+  // Any conversation changing can change the totals, so listen to the list
+  // and re-read when it moves.
+  ref.watch(chatSummariesProvider);
+  return ref.read(chatRepositoryProvider).allMessages();
+});
 
 class CostScreen extends ConsumerStatefulWidget {
   const CostScreen({super.key});
@@ -58,6 +59,7 @@ class _CostScreenState extends ConsumerState<CostScreen> {
           onPressed: () => Navigator.pop(context),
         ),
         title: Text(l10n.costTitle),
+        centerTitle: isWideLayout(context),
       ),
       body: messages.when(
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -70,59 +72,62 @@ class _CostScreenState extends ConsumerState<CostScreen> {
           );
           final byModel = _groupByModel(filtered, pricing);
 
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-            children: [
-              _RangeTabs(
-                range: _range,
-                onPick: (range) => setState(() => _range = range),
-              ),
-              const SizedBox(height: 18),
-              _TotalCard(summary: summary),
-              const SizedBox(height: 12),
-              _TokenCard(summary: summary),
-              if (byModel.isNotEmpty) ...[
-                const SizedBox(height: 20),
-                Text(
-                  l10n.costByModel,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.6,
-                    color: p.inkTertiary,
-                  ),
+          return ResponsiveBody(
+            maxWidth: 860,
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+              children: [
+                _RangeTabs(
+                  range: _range,
+                  onPick: (range) => setState(() => _range = range),
                 ),
-                const SizedBox(height: 10),
-                for (final entry in byModel)
-                  _ModelRow(
-                    modelId: entry.modelId,
-                    summary: entry.summary,
-                    total: summary.total,
-                  ),
-              ],
-              const SizedBox(height: 20),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    Icons.info_outline_rounded,
-                    size: 13,
-                    color: p.inkTertiary,
-                  ),
-                  const SizedBox(width: 7),
-                  Expanded(
-                    child: Text(
-                      l10n.costLocal,
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        height: 1.5,
-                        color: p.inkTertiary,
-                      ),
+                const SizedBox(height: 18),
+                _TotalCard(summary: summary),
+                const SizedBox(height: 12),
+                _TokenCard(summary: summary),
+                if (byModel.isNotEmpty) ...[
+                  const SizedBox(height: 20),
+                  Text(
+                    l10n.costByModel,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.6,
+                      color: p.inkTertiary,
                     ),
                   ),
+                  const SizedBox(height: 10),
+                  for (final entry in byModel)
+                    _ModelRow(
+                      modelId: entry.modelId,
+                      summary: entry.summary,
+                      total: summary.total,
+                    ),
                 ],
-              ),
-            ],
+                const SizedBox(height: 20),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.info_outline_rounded,
+                      size: 13,
+                      color: p.inkTertiary,
+                    ),
+                    const SizedBox(width: 7),
+                    Expanded(
+                      child: Text(
+                        l10n.costLocal,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          height: 1.5,
+                          color: p.inkTertiary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           );
         },
       ),
@@ -136,17 +141,17 @@ class _CostScreenState extends ConsumerState<CostScreen> {
     final now = DateTime.now();
     return switch (range) {
       CostRange.all => all,
-      CostRange.today => all
-          .where(
-            (m) =>
-                m.createdAt.year == now.year &&
-                m.createdAt.month == now.month &&
-                m.createdAt.day == now.day,
-          )
-          .toList(),
-      CostRange.week => all
-          .where((m) => now.difference(m.createdAt).inDays < 7)
-          .toList(),
+      CostRange.today =>
+        all
+            .where(
+              (m) =>
+                  m.createdAt.year == now.year &&
+                  m.createdAt.month == now.month &&
+                  m.createdAt.day == now.day,
+            )
+            .toList(),
+      CostRange.week =>
+        all.where((m) => now.difference(m.createdAt).inDays < 7).toList(),
     };
   }
 
@@ -341,24 +346,27 @@ class _TokenCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 14),
-          // The bar makes the ratio legible at a glance: a chatty assistant is
-          // mostly output, a long context is mostly input.
-          ClipRRect(
-            borderRadius: BorderRadius.circular(3),
-            child: Row(
-              children: [
-                Expanded(
-                  flex: (promptShare * 1000).round().clamp(1, 999),
-                  child: Container(height: 5, color: p.hairlineStrong),
-                ),
-                Expanded(
-                  flex: ((1 - promptShare) * 1000).round().clamp(1, 999),
-                  child: Container(height: 5, color: p.accent),
-                ),
-              ],
+          if (total > 0) ...[
+            const SizedBox(height: 14),
+            // The bar makes the ratio legible at a glance: a chatty assistant
+            // is mostly output, a long context is mostly input. With no tokens
+            // yet it is hidden, because a half-filled bar would imply data.
+            ClipRRect(
+              borderRadius: BorderRadius.circular(3),
+              child: Row(
+                children: [
+                  Expanded(
+                    flex: (promptShare * 1000).round().clamp(1, 999),
+                    child: Container(height: 5, color: p.hairlineStrong),
+                  ),
+                  Expanded(
+                    flex: ((1 - promptShare) * 1000).round().clamp(1, 999),
+                    child: Container(height: 5, color: p.accent),
+                  ),
+                ],
+              ),
             ),
-          ),
+          ],
         ],
       ),
     );
@@ -392,10 +400,7 @@ class _TokenStat extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 2),
-        Text(
-          label,
-          style: TextStyle(fontSize: 11, color: p.inkTertiary),
-        ),
+        Text(label, style: TextStyle(fontSize: 11, color: p.inkTertiary)),
       ],
     );
   }

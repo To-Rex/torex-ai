@@ -150,14 +150,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   /// Moves to the next stored alternative of the same prompt.
   Future<void> _cycleVariant(ChatMessageEntity message) async {
     final all = ref.read(messagesProvider(widget.chatId)).value ?? const [];
-    final family = all
-        .where(
-          (m) =>
-              m.id == message.variantGroupId ||
-              m.variantGroupId == message.variantGroupId,
-        )
-        .toList()
-      ..sort((a, b) => a.variantIndex.compareTo(b.variantIndex));
+    final family =
+        all
+            .where(
+              (m) =>
+                  m.id == message.variantGroupId ||
+                  m.variantGroupId == message.variantGroupId,
+            )
+            .toList()
+          ..sort((a, b) => a.variantIndex.compareTo(b.variantIndex));
     if (family.length < 2) return;
 
     final current = family.indexWhere((m) => m.id == message.id);
@@ -213,11 +214,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     );
   }
 
-  Widget _buildBody(
-    BuildContext context,
-    AppLocalizations l10n,
-    Palette p,
-  ) {
+  Widget _buildBody(BuildContext context, AppLocalizations l10n, Palette p) {
     final chatAsync = ref.watch(chatProvider(widget.chatId));
     final messagesAsync = ref.watch(messagesProvider(widget.chatId));
     final runtime = ref.watch(chatRuntimeProvider(widget.chatId));
@@ -258,9 +255,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     }
 
     if (chat == null && chatAsync.hasValue) {
-      return Scaffold(
-        body: Center(child: Text(l10n.chatDeleted)),
-      );
+      return Scaffold(body: Center(child: Text(l10n.chatDeleted)));
     }
 
     return Scaffold(
@@ -275,13 +270,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               onOpenDrawer: widget.onOpenDrawer,
               showBack: widget.showBack,
               chatId: widget.chatId,
-              onSearch: () =>
-                  ref.read(chatSearchProvider.notifier).open(),
+              onSearch: () => ref.read(chatSearchProvider.notifier).open(),
             ),
-            ChatSearchBar(
-              messages: messages,
-              onJumpTo: _jumpToMessage,
-            ),
+            ChatSearchBar(messages: messages, onJumpTo: _jumpToMessage),
             Expanded(
               child: Stack(
                 children: [
@@ -298,69 +289,85 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                       },
                     )
                   else
-                    ListView.builder(
-                      controller: _scrollController,
-                      padding: const EdgeInsets.only(bottom: 16, top: 4),
-                      itemCount: messages.length + 1,
-                      itemBuilder: (context, index) {
-                        if (index == messages.length) {
-                          return _ThreadFooter(chatId: widget.chatId);
-                        }
-                        final message = messages[index];
-                        final isLast = index == messages.length - 1;
-                        final findState = ref.watch(chatSearchProvider);
-                        final matches = findState.query.trim().isEmpty
-                            ? const <String>[]
-                            : matchMessageIds(messages, findState.query);
-                        final matchIndex = matches.indexOf(message.id);
-                        final isCurrent =
-                            matchIndex >= 0 &&
-                            matchIndex == findState.activeMatch;
-                        return KeyedSubtree(
-                          key: _keyFor(message.id),
-                          child: SearchMatchHighlight(
-                            active: isCurrent,
-                            child: MessageBubble(
-                          message: message.copyWith(
-                            variantTotal: variantTotalOf(message),
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        // Above the content width the thread is centred instead
+                        // of stretched: long lines are unreadable on a tablet.
+                        final inset =
+                            constraints.maxWidth > Breakpoints.contentMax
+                            ? (constraints.maxWidth - Breakpoints.contentMax) /
+                                  2
+                            : 0.0;
+                        return ListView.builder(
+                          controller: _scrollController,
+                          padding: EdgeInsets.only(
+                            bottom: 16,
+                            top: 4,
+                            left: inset,
+                            right: inset,
                           ),
-                          isLast: isLast,
-                          showTimestamp: settings.showTimestamps,
-                          onRegenerate: message.isAssistant && isLast
-                              ? () => ref
-                                    .read(
-                                      chatRuntimeProvider(widget.chatId)
-                                          .notifier,
-                                    )
-                                    .regenerate()
-                              : null,
-                          onRetry: message.isFailed
-                              ? () => ref
-                                    .read(
-                                      chatRuntimeProvider(widget.chatId)
-                                          .notifier,
-                                    )
-                                    .retry()
-                              : null,
-                          onReport: message.isAssistant
-                              ? () => ReportAnswerSheet.show(
-                                  context,
-                                  chatId: widget.chatId,
-                                  messageId: message.id,
-                                  answer: message.content,
-                                  modelId: message.modelId,
-                                  providerId: message.providerId,
-                                )
-                              : null,
-                          onNewVariant: () => _createVariant(message),
-                          onNextVariant: message.variantGroupId == null
-                              ? null
-                              : () => _cycleVariant(message),
-                          onEdit: message.isUser
-                              ? () => _editMessage(message)
-                              : null,
-                          ),
-                        ),
+                          itemCount: messages.length + 1,
+                          itemBuilder: (context, index) {
+                            if (index == messages.length) {
+                              return _ThreadFooter(chatId: widget.chatId);
+                            }
+                            final message = messages[index];
+                            final isLast = index == messages.length - 1;
+                            final findState = ref.watch(chatSearchProvider);
+                            final matches = findState.query.trim().isEmpty
+                                ? const <String>[]
+                                : matchMessageIds(messages, findState.query);
+                            final matchIndex = matches.indexOf(message.id);
+                            final isCurrent =
+                                matchIndex >= 0 &&
+                                matchIndex == findState.activeMatch;
+                            return KeyedSubtree(
+                              key: _keyFor(message.id),
+                              child: SearchMatchHighlight(
+                                active: isCurrent,
+                                child: MessageBubble(
+                                  message: message.copyWith(
+                                    variantTotal: variantTotalOf(message),
+                                  ),
+                                  isLast: isLast,
+                                  showTimestamp: settings.showTimestamps,
+                                  onRegenerate: message.isAssistant && isLast
+                                      ? () => ref
+                                            .read(
+                                              chatRuntimeProvider(widget.chatId)
+                                                  .notifier,
+                                            )
+                                            .regenerate()
+                                      : null,
+                                  onRetry: message.isFailed
+                                      ? () => ref
+                                            .read(
+                                              chatRuntimeProvider(widget.chatId)
+                                                  .notifier,
+                                            )
+                                            .retry()
+                                      : null,
+                                  onReport: message.isAssistant
+                                      ? () => ReportAnswerSheet.show(
+                                          context,
+                                          chatId: widget.chatId,
+                                          messageId: message.id,
+                                          answer: message.content,
+                                          modelId: message.modelId,
+                                          providerId: message.providerId,
+                                        )
+                                      : null,
+                                  onNewVariant: () => _createVariant(message),
+                                  onNextVariant: message.variantGroupId == null
+                                      ? null
+                                      : () => _cycleVariant(message),
+                                  onEdit: message.isUser
+                                      ? () => _editMessage(message)
+                                      : null,
+                                ),
+                              ),
+                            );
+                          },
                         );
                       },
                     ),
@@ -404,34 +411,41 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                     ? 10
                     : 10 + MediaQuery.paddingOf(context).bottom,
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (runtime.lastFailure != null)
-                    _InlineError(
-                      failure: runtime.lastFailure!,
-                      onDismiss: () => ref
-                          .read(chatRuntimeProvider(widget.chatId).notifier)
-                          .clearFailure(),
-                    ),
-                  _ComposerWithDrafts(
-                    chatId: widget.chatId,
-                    composer: ChatComposer(
-                      key: _composerKey,
-                      chatId: widget.chatId,
-                      onSend: _send,
-                      onAttach: _attach,
-                      onVoice: _voice,
-                      onPrompts: _prompts,
-                      onToggleSearch: _toggleSearch,
-                      onStop: () => ref
-                          .read(chatRuntimeProvider(widget.chatId).notifier)
-                          .stop(),
-                      isStreaming: runtime.isSending,
-                      compact: true,
-                    ),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxWidth: Breakpoints.contentMax,
                   ),
-                ],
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (runtime.lastFailure != null)
+                        _InlineError(
+                          failure: runtime.lastFailure!,
+                          onDismiss: () => ref
+                              .read(chatRuntimeProvider(widget.chatId).notifier)
+                              .clearFailure(),
+                        ),
+                      _ComposerWithDrafts(
+                        chatId: widget.chatId,
+                        composer: ChatComposer(
+                          key: _composerKey,
+                          chatId: widget.chatId,
+                          onSend: _send,
+                          onAttach: _attach,
+                          onVoice: _voice,
+                          onPrompts: _prompts,
+                          onToggleSearch: _toggleSearch,
+                          onStop: () => ref
+                              .read(chatRuntimeProvider(widget.chatId).notifier)
+                              .stop(),
+                          isStreaming: runtime.isSending,
+                          compact: true,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
           ],
@@ -550,10 +564,7 @@ class _ChatHeader extends ConsumerWidget {
       child: Row(
         children: [
           if (showBack)
-            _HeaderIcon(
-              icon: Icons.arrow_back_ios_new_rounded,
-              onTap: onBack,
-            ),
+            _HeaderIcon(icon: Icons.arrow_back_ios_new_rounded, onTap: onBack),
           _HeaderIcon(
             icon: showBack ? Icons.menu_rounded : Icons.view_sidebar_outlined,
             onTap: onOpenDrawer,
@@ -591,10 +602,7 @@ class _ChatHeader extends ConsumerWidget {
               ),
             ),
           ),
-          _HeaderIcon(
-            icon: Icons.search_rounded,
-            onTap: onSearch,
-          ),
+          _HeaderIcon(icon: Icons.search_rounded, onTap: onSearch),
           _HeaderIcon(
             icon: Icons.share_outlined,
             onTap: () => _shareChat(context, ref, chatId),
@@ -715,10 +723,9 @@ class _ChatHeader extends ConsumerWidget {
                 label: chat.pinned ? l10n.unpin : l10n.pin,
                 onTap: () async {
                   Navigator.pop(context);
-                  await ref.read(chatRepositoryProvider).updateMeta(
-                    chatId,
-                    pinned: !chat.pinned,
-                  );
+                  await ref
+                      .read(chatRepositoryProvider)
+                      .updateMeta(chatId, pinned: !chat.pinned);
                   if (context.mounted) {
                     context.showNotice(
                       chat.pinned ? l10n.chatUnpinned : l10n.chatPinned,
@@ -731,10 +738,9 @@ class _ChatHeader extends ConsumerWidget {
                 label: chat.archived ? l10n.unarchive : l10n.archive,
                 onTap: () async {
                   Navigator.pop(context);
-                  await ref.read(chatRepositoryProvider).updateMeta(
-                    chatId,
-                    archived: !chat.archived,
-                  );
+                  await ref
+                      .read(chatRepositoryProvider)
+                      .updateMeta(chatId, archived: !chat.archived);
                   if (context.mounted) {
                     context.showNotice(
                       chat.archived ? l10n.chatUnarchived : l10n.chatArchived,
@@ -841,9 +847,7 @@ class _ChatDetailsSheetState extends ConsumerState<_ChatDetailsSheet> {
         : providers.where((x) => x.id == chat.providerId).firstOrNull;
 
     return Padding(
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.viewInsetsOf(context).bottom,
-      ),
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: Container(
         decoration: BoxDecoration(
           color: p.surfaceElevated,
@@ -897,11 +901,13 @@ class _ChatDetailsSheetState extends ConsumerState<_ChatDetailsSheet> {
                     if (context.mounted) {
                       final active = ref.read(activeModelProvider);
                       if (active != null) {
-                        await ref.read(chatRepositoryProvider).updateMeta(
-                          widget.chatId,
-                          providerId: active.providerId,
-                          modelId: active.modelId,
-                        );
+                        await ref
+                            .read(chatRepositoryProvider)
+                            .updateMeta(
+                              widget.chatId,
+                              providerId: active.providerId,
+                              modelId: active.modelId,
+                            );
                       }
                     }
                   },
