@@ -3,6 +3,31 @@
 All notable changes to Torex AI are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.9.0] — 2026-12-02
+
+### Added — the app learns how you write
+- **On by default.** The first reply after a few conversations is already
+  shaped to the reader: length, structure, register, language, recurring
+  subjects.
+- **Computed entirely on the device.** No model call, no upload, no vector
+  store: `StyleAnalyzer` is counting and arithmetic over the reader's own
+  messages. The profile lives in the same local database as the chats, so
+  export, backup and "delete everything" treat it identically.
+- **Form, never beliefs.** Traits describe how someone writes — "short
+  questions", "prefers lists", "writes in Uzbek" — and each carries the
+  measurement behind it. The analyser cannot and does not infer opinions, and a
+  test asserts that no trait id outside the form vocabulary can ever appear.
+- **Editable and erasable.** A dedicated screen shows every trait with its
+  evidence, lets the guide be rewritten by hand, and offers Refresh and Delete.
+  Turning the switch off **deletes** the profile rather than pausing it, and
+  deleting all chats clears it too, because the inference came from them.
+- Confidence is drawn as a bar, not a percentage, and a small sample is labelled
+  provisional: the interface never claims more certainty than the data supports.
+
+### Notes
+- The guide is a handful of lines, because it is paid for on every request.
+- A profile built from fewer than eight messages is not produced at all.
+
 ## [1.8.0] — 2026-12-02
 
 ### Documents: PDFs are now actually readable

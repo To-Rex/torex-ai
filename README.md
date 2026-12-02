@@ -33,6 +33,7 @@ API kalitlar esa Keychain / Keystore ichida shifrlanadi.
 | **Promptlar** | 10 tayyor shablon + o‘zingiznikini yaratish, tahrirlash, statistika |
 | **Zaxira** | JSON import/eksport va to‘liq zip snapshot (baza + fayllar + sozlamalar) |
 | **Formula** | LaTeX `$inline$` va `$$blok$$` ko‘rinishida |
+| **Suhbatdan o‘rganish** | Yozish uslubingizni o‘rganib, javoblarni moslashtiradi — faqat qurilmada, o‘chirish mumkin |
 | **PDF savol-javob** | Hujjat sahifalarga bo‘linadi, faqat savolga mos qismlar yuboriladi, javob bet raqamini ko‘rsatadi |
 | **Veb-qidiruv** | Provayder o‘zi qidira olsa — o‘zi; aks holda Tavily / Brave / SearXNG. Manbalar javob ostida |
 | **Ovozli o‘qish** | Har bir javobni ovoz chiqarib tinglash: pauza, jumla bo‘yicha o‘tish, tezlik |

@@ -169,6 +169,27 @@ The outcome is stored on the message (`messages.search_json`, schema v5), which
 is what lets the transcript show its sources after a restart and lets the reader
 distinguish a grounded answer from an unassisted one.
 
+## Personalization
+
+The app learns how the reader writes, **on the device**, from the messages they
+have already sent. `StyleAnalyzer` is pure counting -- median message length,
+list markers, technical vocabulary, script detection, word frequency -- so there
+is no model call, no upload and nothing to synchronise. A provider-side "analyse
+this user" approach would mean shipping the entire history somewhere, which is
+the one thing the app promises never to do.
+
+Two constraints are enforced in code, not just in the docs. First, traits
+describe **form** only: every trait id belongs to a closed vocabulary
+(`brief`, `structured`, `code`, `language`, ...) and a test fails if anything
+outside it can be produced. Second, the profile must be **erasable**: switching
+learning off deletes the stored profile rather than pausing updates, and
+deleting all chats clears it, because an inference that outlives its source
+material is not "off" in any meaningful sense.
+
+The result is a short block of instructions appended to the system prompt, after
+the user's own prompt so an explicit instruction always wins. It is kept to a
+few lines because it is paid for on every single request.
+
 ## Documents
 
 PDF text extraction is **hand-written**, not a plugin. The candidates were

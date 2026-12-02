@@ -22,6 +22,8 @@ import '../../chat/presentation/archive_screen.dart';
 import '../../chat/presentation/chat_providers.dart';
 import '../../chat/presentation/widgets/model_picker.dart';
 import '../../legal/presentation/legal_screens.dart';
+import '../../personalization/presentation/style_profile_screen.dart';
+import '../../personalization/presentation/style_providers.dart';
 import '../../projects/presentation/folders_screen.dart';
 import '../../prompts/presentation/prompt_library.dart';
 import '../../providers/presentation/providers_screen.dart';
@@ -43,6 +45,7 @@ class SettingsScreen extends ConsumerWidget {
     final p = context.palette;
     final settings = ref.watch(appSettingsProvider);
     final searchKeys = ref.watch(searchKeysProvider.notifier);
+    final profile = ref.watch(styleControllerProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -233,6 +236,37 @@ class SettingsScreen extends ConsumerWidget {
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute(builder: (_) => const StatsScreen()),
                 ),
+              ),
+            ],
+          ),
+          _SettingsGroup(
+            title: l10n.styleSectionSettings,
+            children: [
+              _SwitchRow(
+                icon: Icons.auto_awesome_rounded,
+                label: l10n.styleLearning,
+                subtitle: settings.styleLearning
+                    ? (profile.isEmpty
+                          ? l10n.styleWaitingHeadline
+                          : l10n.styleSample(profile.sampleSize))
+                    : l10n.styleOffHeadline,
+                value: settings.styleLearning,
+                onChanged: (v) => _toggleStyle(context, ref, v),
+              ),
+              _SettingsRow(
+                icon: Icons.tune_rounded,
+                label: l10n.styleTitle,
+                value: profile.isEmpty
+                    ? l10n.styleNotEnough
+                    : '${profile.traits.length}',
+                onTap: () async {
+                  await Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const StyleProfileScreen(),
+                    ),
+                  );
+                  ref.invalidate(styleControllerProvider);
+                },
               ),
             ],
           ),
@@ -812,6 +846,31 @@ class SettingsScreen extends ConsumerWidget {
     }
   }
 
+  Future<void> _toggleStyle(
+    BuildContext context,
+    WidgetRef ref,
+    bool value,
+  ) async {
+    final l10n = context.l10n;
+    if (!value) {
+      // Off deletes, so the confirmation says so plainly.
+      final ok = await confirmAction(
+        context,
+        title: l10n.styleTurnOffTitle,
+        message: l10n.styleTurnOffBody,
+        confirmLabel: l10n.styleTurnOff,
+        cancelLabel: l10n.cancel,
+      );
+      if (!ok) return;
+      await ref.read(styleControllerProvider.notifier).disableAndErase();
+    } else {
+      await ref.read(styleControllerProvider.notifier).enable();
+    }
+    if (context.mounted) {
+      context.showNotice(value ? l10n.styleEnabled : l10n.styleErased);
+    }
+  }
+
   Future<void> _clearChats(BuildContext context, WidgetRef ref) async {
     final l10n = context.l10n;
     final ok = await confirmAction(
@@ -823,6 +882,14 @@ class SettingsScreen extends ConsumerWidget {
     );
     if (!ok) return;
     await ref.read(chatRepositoryProvider).deleteAll();
+    // The style profile is derived from these chats. Leaving it behind would
+    // mean the app still "knows" the reader after they deleted the source.
+    await ref
+        .read(appSettingsProvider.notifier)
+        .update(
+          (s) => s.copyWith(styleGuide: '', styleProfileJson: ''),
+        );
+    ref.invalidate(styleControllerProvider);
     if (context.mounted) context.showNotice(l10n.chatsCleared);
   }
 

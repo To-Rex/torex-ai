@@ -55,6 +55,9 @@ class AppSettings {
     this.searchBaseUrl = '',
     this.searchMaxResults = 5,
     this.speechRate = 0.5,
+    this.styleLearning = true,
+    this.styleGuide = '',
+    this.styleProfileJson = '',
     this.systemPrompt = '',
     this.defaultProviderId,
     this.defaultModelId,
@@ -93,6 +96,24 @@ class AppSettings {
   /// normal. Kept separate from text size: someone who needs large type does
   /// not necessarily read slowly.
   final double speechRate;
+
+  /// Whether the app may learn how this person writes.
+  ///
+  /// On by default: it is computed and stored on the device, and the first
+  /// answer after a few messages is noticeably better shaped. Turning it off
+  /// deletes the profile -- a switch that only stops future updates would leave
+  /// the old inference on disk, which is not what "off" means.
+  final bool styleLearning;
+
+  /// The style block injected into the system prompt, or empty.
+  ///
+  /// Stored next to the profile itself so the request builder does not have to
+  /// decode JSON on every send.
+  final String styleGuide;
+
+  /// The full profile as JSON, for the profile screen and for backup.
+  final String styleProfileJson;
+
   final String systemPrompt;
   final String? defaultProviderId;
   final String? defaultModelId;
@@ -121,6 +142,9 @@ class AppSettings {
     String? searchBaseUrl,
     int? searchMaxResults,
     double? speechRate,
+    bool? styleLearning,
+    String? styleGuide,
+    String? styleProfileJson,
     String? systemPrompt,
     String? defaultProviderId,
     String? defaultModelId,
@@ -146,6 +170,9 @@ class AppSettings {
       searchBaseUrl: searchBaseUrl ?? this.searchBaseUrl,
       searchMaxResults: searchMaxResults ?? this.searchMaxResults,
       speechRate: speechRate ?? this.speechRate,
+      styleLearning: styleLearning ?? this.styleLearning,
+      styleGuide: styleGuide ?? this.styleGuide,
+      styleProfileJson: styleProfileJson ?? this.styleProfileJson,
       systemPrompt: systemPrompt ?? this.systemPrompt,
       defaultProviderId: defaultProviderId ?? this.defaultProviderId,
       defaultModelId: clearDefaultModel
@@ -174,6 +201,9 @@ class AppSettings {
     'searchBaseUrl': searchBaseUrl,
     'searchMaxResults': searchMaxResults.toString(),
     'speechRate': speechRate.toString(),
+    'styleLearning': styleLearning.toString(),
+    'styleGuide': styleGuide,
+    'styleProfileJson': styleProfileJson,
     'systemPrompt': systemPrompt,
     'defaultProviderId': ?defaultProviderId,
     'defaultModelId': ?defaultModelId,
@@ -206,6 +236,10 @@ class AppSettings {
       searchBaseUrl: map['searchBaseUrl'] ?? '',
       searchMaxResults: parseInt(map['searchMaxResults'], 5).clamp(1, 10),
       speechRate: parseDouble(map['speechRate'], 0.5).clamp(0.2, 1.0),
+      // On unless the user turned it off.
+      styleLearning: map['styleLearning'] != 'false',
+      styleGuide: map['styleGuide'] ?? '',
+      styleProfileJson: map['styleProfileJson'] ?? '',
       systemPrompt: map['systemPrompt'] ?? '',
       defaultProviderId: map['defaultProviderId'],
       defaultModelId: map['defaultModelId'],

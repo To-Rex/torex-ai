@@ -12,6 +12,7 @@ import '../../../core/utils/text_utils.dart';
 import '../../attachments/data/attachment_repository.dart';
 import '../../attachments/domain/attachment_models.dart';
 import '../../documents/domain/document_index.dart';
+import '../../personalization/presentation/style_providers.dart';
 import '../../projects/data/project_repository.dart';
 import '../../providers/data/provider_clients.dart';
 import '../../providers/domain/provider_contract.dart';
@@ -642,6 +643,13 @@ class ChatRuntimeController extends Notifier<ChatRuntime> {
         await _persistSearch(search, placeholder.id, providerCitations);
       }
       state = const ChatRuntime();
+      // Refreshing the style profile is a local database read; it must never
+      // delay or fail the reply that was just delivered.
+      unawaited(
+        ref.read(styleControllerProvider.notifier).noteNewTurns().catchError(
+          (_) {},
+        ),
+      );
     } on Object catch (error) {
       final failure = error is AppFailure ? error : error.toFailure();
       final partial = buffer.toString().trim();
@@ -838,6 +846,18 @@ class ChatRuntimeController extends Notifier<ChatRuntime> {
       }
     }
     if (parts.isEmpty) parts.add(fallback);
+
+    // What the app has learned about how this person writes, computed on the
+    // device. Placed last so an explicit instruction above always wins.
+    final style = await ref
+        .read(styleControllerProvider.notifier)
+        .guideFor(chat.id);
+    if (style.trim().isNotEmpty) {
+      parts.add(
+        'How this person prefers to be answered:\n${style.trim()}',
+      );
+    }
+
     return parts.join('\n\n');
   }
 
