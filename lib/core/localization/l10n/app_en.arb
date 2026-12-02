@@ -213,6 +213,16 @@
   "costTurn": "This answer",
   "searchChatAction": "Find",
 
+  "documentSummary": "{pages} pages · {chunks} passages",
+  "documentPage": "Page {number}",
+  "documentAskPage": "Ask about this page",
+  "documentUnreadable": "No readable text",
+  "documentScanHint": "This looks like a scan or a protected PDF with no text layer. You can send it as an image instead.",
+  "documentExpand": "Show all",
+  "documentCollapse": "Collapse",
+  "documentOpen": "View document",
+  "costPerAnswer": "This answer",
+
   "ok": "OK",
   "cancel": "Cancel",
   "save": "Save",

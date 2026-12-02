@@ -32,7 +32,6 @@ class ProviderRepository {
         builtIn: Value(config.builtIn),
         timeoutSeconds: Value(config.timeoutSeconds),
         reasoningEffort: Value(config.reasoningEffort?.wire),
-        pricingJson: Value(config.pricingJson),
         sortOrder: Value(
           existing?.sortOrder ?? ProviderPresets.all.indexWhere((p) => p.id == config.id),
         ),
@@ -100,7 +99,6 @@ class ProviderRepository {
       builtIn: row.builtIn,
       timeoutSeconds: row.timeoutSeconds,
       reasoningEffort: ReasoningEffort.fromWire(row.reasoningEffort),
-      pricingJson: row.pricingJson,
       createdAt: row.createdAt,
     );
   }

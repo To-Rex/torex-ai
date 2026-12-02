@@ -169,6 +169,26 @@ The outcome is stored on the message (`messages.search_json`, schema v5), which
 is what lets the transcript show its sources after a restart and lets the reader
 distinguish a grounded answer from an unassisted one.
 
+## Documents
+
+PDF text extraction is **hand-written**, not a plugin. The candidates were
+pdfium bindings (a native build per platform, which also breaks the Linux CI
+image) and abandoned packages. `PdfTextExtractor` instead does the four things a
+document needs: index objects, walk the page tree so page numbers are real,
+inflate Flate-compressed streams with `dart:io`'s zlib, and map glyph codes
+through `ToUnicode` CMaps. Simple fonts are decoded through MacRoman or WinAnsi
+tables, because reading those bytes as Latin-1 turns a curly quote into a stray
+accented letter -- which is exactly what Uzbek and Russian-transliterated copy
+is full of.
+
+**Retrieval, not dumping.** A twenty-page PDF in every request costs thousands
+of tokens and crowds out the conversation, so the text is chunked at paragraph
+and sentence boundaries and only the passages matching the question are sent,
+each tagged with its page number. The retriever is lexical rather than
+embedding-based: no model download, no vector table, no extra storage -- the
+right trade for a local-first app, at the cost of handling paraphrase less well
+than keywords.
+
 ## Reading tools
 
 **Text to speech** is chunked, not streamed whole. Engines expose no position

@@ -213,6 +213,16 @@
   "costTurn": "Этот ответ",
   "searchChatAction": "Найти",
 
+  "documentSummary": "Страниц: {pages} · фрагментов: {chunks}",
+  "documentPage": "Стр. {number}",
+  "documentAskPage": "Спросить об этой странице",
+  "documentUnreadable": "Текст не читается",
+  "documentScanHint": "Похоже, это скан или защищённый PDF — текстового слоя нет. Можно отправить как изображение.",
+  "documentExpand": "Показать полностью",
+  "documentCollapse": "Свернуть",
+  "documentOpen": "Открыть документ",
+  "costPerAnswer": "Этот ответ",
+
   "ok": "Хорошо",
   "cancel": "Отмена",
   "save": "Сохранить",

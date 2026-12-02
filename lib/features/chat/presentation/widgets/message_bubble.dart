@@ -9,6 +9,7 @@ import '../../../../core/ui/markdown_view.dart';
 import '../../../../core/ui/pressable.dart';
 import '../../../../core/ui/reasoning_block.dart';
 import '../../../attachments/presentation/message_attachments.dart';
+import '../../../cost/domain/cost_models.dart';
 import '../../../speech/presentation/speech_widgets.dart';
 import '../../../web_search/presentation/message_sources.dart';
 import '../../domain/chat_models.dart';
@@ -155,6 +156,10 @@ class MessageBubble extends ConsumerWidget {
                 onRegenerate: onRegenerate,
                 timestamp: showTimestamp ? message.createdAt : null,
                 tokenCount: message.tokenCount,
+                providerId: message.providerId,
+                modelId: message.modelId,
+                promptTokens: message.promptTokens,
+                completionTokens: message.completionTokens,
                 variantIndex: message.variantIndex,
                 variantTotal: message.variantTotal,
                 hasVariants: message.variantGroupId != null,
@@ -275,6 +280,10 @@ class _AssistantActions extends ConsumerWidget {
     this.onRegenerate,
     this.timestamp,
     this.tokenCount,
+    this.providerId,
+    this.modelId,
+    this.promptTokens,
+    this.completionTokens,
     this.variantIndex = 0,
     this.variantTotal = 1,
     this.hasVariants = false,
@@ -290,6 +299,10 @@ class _AssistantActions extends ConsumerWidget {
   final VoidCallback? onRegenerate;
   final DateTime? timestamp;
   final int? tokenCount;
+  final String? providerId;
+  final String? modelId;
+  final int? promptTokens;
+  final int? completionTokens;
   final int variantIndex;
   final int variantTotal;
   final bool hasVariants;
@@ -400,9 +413,11 @@ class _AssistantActions extends ConsumerWidget {
             ),
           ),
         if (tokenCount != null && tokenCount! > 0)
-          Text(
-            l10n.tokensUsed(tokenCount!),
-            style: TextStyle(fontSize: 10.5, color: p.inkTertiary),
+          _TurnCost(
+            providerId: providerId,
+            modelId: modelId,
+            promptTokens: promptTokens,
+            completionTokens: completionTokens ?? tokenCount,
           ),
       ],
     );
@@ -431,6 +446,70 @@ class _ActionIcon extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(0, 4, 10, 4),
           child: Icon(icon, size: 15.5, color: p.inkTertiary),
+        ),
+      ),
+    );
+  }
+}
+
+/// What this answer cost, when the model has a price; token count otherwise.
+///
+/// A reader choosing between a cheap and an expensive model should see the
+/// difference at the place they are reading, not only in a settings screen.
+class _TurnCost extends ConsumerWidget {
+  const _TurnCost({
+    required this.providerId,
+    required this.modelId,
+    required this.promptTokens,
+    required this.completionTokens,
+  });
+
+  final String? providerId;
+  final String? modelId;
+  final int? promptTokens;
+  final int? completionTokens;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final p = context.palette;
+    final l10n = context.l10n;
+
+    final pricing = providerId == null || modelId == null
+        ? null
+        : ref
+              .watch(providerPricingProvider)
+              .value?[pricingKey(providerId!, modelId!)];
+
+    if (pricing == null) {
+      final tokens = completionTokens ?? 0;
+      if (tokens <= 0) return const SizedBox.shrink();
+      return Text(
+        l10n.tokensUsed(tokens),
+        style: TextStyle(fontSize: 10.5, color: p.inkTertiary),
+      );
+    }
+
+    final cost = pricing.costOf(
+      promptTokens: promptTokens ?? 0,
+      completionTokens: completionTokens ?? 0,
+    );
+
+    return Tooltip(
+      message: l10n.costTurn,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+        decoration: BoxDecoration(
+          color: p.surfaceSunken,
+          borderRadius: BorderRadius.circular(5),
+        ),
+        child: Text(
+          formatUsd(cost),
+          style: TextStyle(
+            fontFamily: AppTypography.mono,
+            fontSize: 10,
+            fontWeight: FontWeight.w600,
+            color: p.inkSecondary,
+          ),
         ),
       ),
     );

@@ -11,6 +11,7 @@ import '../../../core/providers/app_providers.dart';
 import '../../../core/utils/text_utils.dart';
 import '../../attachments/data/attachment_repository.dart';
 import '../../attachments/domain/attachment_models.dart';
+import '../../documents/domain/document_index.dart';
 import '../../projects/data/project_repository.dart';
 import '../../providers/data/provider_clients.dart';
 import '../../providers/domain/provider_contract.dart';
@@ -780,14 +781,26 @@ class ChatRuntimeController extends Notifier<ChatRuntime> {
         }
       }
 
-      // ---- documents (always, as bounded text)
+      // ---- documents
+      //
+      // A twenty-page PDF dumped whole costs thousands of tokens per turn and
+      // crowds out the conversation. The document is chunked and only the parts
+      // that match this question are sent -- unless nothing matches, in which
+      // case the opening pages go instead so the model can see what the
+      // document is about and say so.
       var content = message.content;
       final documents = files.where((f) => !f.isImage && f.hasText).toList();
       if (documents.isNotEmpty) {
         final buffer = StringBuffer(content);
         for (final doc in documents) {
-          buffer.write('\n\n--- ${doc.fileName} ---\n');
-          buffer.write(doc.extractedText!.trim());
+          final excerpt = _documentExcerpt(
+            doc,
+            question: message.content,
+            isLatest: message.id == history.last.id,
+          );
+          if (excerpt.isEmpty) continue;
+          buffer.write('\n\n=== ${doc.fileName} ===\n');
+          buffer.write(excerpt);
         }
         content = buffer.toString();
       }
@@ -860,6 +873,52 @@ class _Resolved {
   const _Resolved(this.config, this.modelId);
   final ProviderConfig config;
   final String modelId;
+}
+
+/// Picks the parts of an attached document worth sending for this question.
+///
+/// Chunked on page boundaries so a citation can name a page. The most relevant
+/// chunks are chosen by term overlap; when nothing matches, the document's
+/// opening is used so the model can still describe what it received.
+String _documentExcerpt(
+  Attachment doc, {
+  required String question,
+  required bool isLatest,
+}) {
+  final text = doc.extractedText?.trim() ?? '';
+  if (text.isEmpty) return '';
+
+  // Small documents are cheap enough to send whole, and a whole document keeps
+  // page markers contiguous.
+  if (text.length <= 2500) return text;
+
+  // The stored text is `[n] page text` blocks written by the extractor.
+  final pages = <({int number, String text})>[];
+  final pattern = RegExp(r'\[(\d+)\]\s*([\s\S]*?)(?=\[\d+\]\s|$)');
+  for (final match in pattern.allMatches(text)) {
+    final number = int.tryParse(match.group(1) ?? '') ?? pages.length + 1;
+    pages.add((number: number, text: match.group(2)?.trim() ?? ''));
+  }
+  if (pages.isEmpty) {
+    pages.add((number: 1, text: text));
+  }
+
+  final chunks = DocumentIndex.chunk(pages);
+  if (chunks.isEmpty) return '';
+
+  final selected = DocumentIndex.select(
+    chunks,
+    question,
+    budget: isLatest
+        ? const RetrievalBudget()
+        : const RetrievalBudget(maxChunks: 2, maxTotalChars: 1800),
+  );
+
+  // Nothing matched: send the opening so the model can say what the file is.
+  if (selected.isEmpty) {
+    return chunks.take(2).map((c) => '[${c.page}-bet] ${c.text}').join('\n\n');
+  }
+  return DocumentIndex.contextOf(selected);
 }
 
 int estimateTokens(String text) {

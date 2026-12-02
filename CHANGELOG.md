@@ -3,6 +3,40 @@
 All notable changes to Torex AI are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.8.0] — 2026-12-02
+
+### Documents: PDFs are now actually readable
+- **A real PDF parser**, written in plain Dart on top of `dart:io`'s zlib. The
+  alternatives were native (pdfium, which must compile per platform and breaks
+  the Linux CI image) or abandoned; this runs identically everywhere and is
+  tested against PDFs the test itself generates.
+- Handles what people actually attach: Flate-compressed content streams, the
+  page tree (so page numbers are real), `ToUnicode` CMaps for Identity-H fonts,
+  `MacRomanEncoding`/`WinAnsiEncoding` punctuation, and PDF string escapes.
+- **Page-aware retrieval.** Documents are chunked at paragraph and sentence
+  boundaries and only the passages that match the question are sent, with the
+  page number attached so an answer can cite it. Previously the whole file was
+  dumped into every subsequent request, which cost thousands of tokens per turn
+  and crowded out the conversation.
+- A document sheet shows what was extracted, page by page, with "ask about this
+  page" on each. A scan is refused honestly ("no text layer") instead of
+  producing noise.
+
+### Cost: useful on a fresh install
+- **Published list prices ship with the presets**, per model. The cost view now
+  shows money immediately instead of asking the user to look up rates first.
+- Prices moved from the provider to the **model**, which is where they belong: a
+  provider sells a $2.50 model and a $0.15 model side by side, and a single
+  rate per provider was simply wrong.
+- Every answer shows its own price in the footer, so the difference between
+  models is visible while reading rather than only in a settings screen.
+
+### Notes
+- Scans with no text layer are detected and reported; OCR is a separate feature.
+- The retriever is lexical, not embedding-based: it needs no model download, no
+  vector store and no extra storage, which is the right trade for a local-first
+  app. Paraphrased questions are handled less well than keyword ones.
+
 ## [1.7.0] — 2026-12-02
 
 Five reader tools, all local-first and none of them requiring setup.

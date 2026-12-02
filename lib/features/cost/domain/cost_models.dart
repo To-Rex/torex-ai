@@ -86,15 +86,18 @@ class CostSummary {
 /// Where the numbers came from, for the label under the total.
 enum CostSource { none, estimate, exact, mixed }
 
-/// Pricing looks like storage, but it belongs with the provider record: it is
-/// per model family and only meaningful next to the model list.
-ModelPricing? pricingFor(
-  Map<String, ModelPricing> pricingByProvider,
-  ChatMessageEntity message,
-) {
+/// A price is a property of a model, not of the provider that sells it: one
+/// provider lists a $2.50 model and a $0.15 one side by side.
+typedef PricingTable = Map<String, ModelPricing>;
+
+/// The key a price is stored under.
+String pricingKey(String providerId, String modelId) => '$providerId::$modelId';
+
+ModelPricing? pricingFor(PricingTable pricing, ChatMessageEntity message) {
   final providerId = message.providerId;
-  if (providerId == null) return null;
-  return pricingByProvider[providerId];
+  final modelId = message.modelId;
+  if (providerId == null || modelId == null) return null;
+  return pricing[pricingKey(providerId, modelId)];
 }
 
 /// Aggregates token usage over a message list.
@@ -104,7 +107,7 @@ ModelPricing? pricingFor(
 /// would drift out of sync with deletions.
 CostSummary summariseCost({
   required Iterable<ChatMessageEntity> messages,
-  required Map<String, ModelPricing> pricingByProvider,
+  required PricingTable pricingByProvider,
 }) {
   var prompt = 0;
   var completion = 0;
@@ -146,14 +149,16 @@ CostSummary summariseCost({
 }
 
 /// Token usage for the whole workspace, grouped by provider.
-final providerPricingProvider = FutureProvider<Map<String, ModelPricing>>((
-  ref,
-) async {
+final providerPricingProvider = FutureProvider<PricingTable>((ref) async {
   final providers = await ref.watch(providerRepositoryProvider).all();
   final out = <String, ModelPricing>{};
   for (final provider in providers) {
-    final pricing = ModelPricing.tryParse(provider.pricingJson);
-    if (pricing != null) out[provider.id] = pricing;
+    for (final model in provider.models) {
+      final pricing = ModelPricing.tryParse(model.pricingJson);
+      if (pricing != null) {
+        out[pricingKey(provider.id, model.id)] = pricing;
+      }
+    }
   }
   return out;
 });

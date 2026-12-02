@@ -1,7 +1,7 @@
 name: torex_ai
 description: "Torex AI — a premium, local-first multi-provider AI workspace."
 publish_to: 'none'
-version: 1.7.0+3
+version: 1.8.0+4
 
 environment:
   sdk: ^3.13.5

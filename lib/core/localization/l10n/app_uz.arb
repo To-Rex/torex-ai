@@ -224,6 +224,18 @@
   "costTurn": "Bu javob",
   "searchChatAction": "Qidirish",
 
+  "documentSummary": "{pages} bet · {chunks} bo‘lak",
+  "@documentSummary": { "placeholders": { "chunks": { "type": "int" }, "pages": { "type": "int" } } },
+  "documentPage": "{number}-bet",
+  "@documentPage": { "placeholders": { "number": { "type": "int" } } },
+  "documentAskPage": "Shu bet haqida so‘rash",
+  "documentUnreadable": "Matn o‘qib bo‘lmadi",
+  "documentScanHint": "Bu PDF skan yoki himoyalangan ko‘rinadi — matn qatlami yo‘q. Rasm sifatida yuborib ko‘rishingiz mumkin.",
+  "documentExpand": "To‘liq ko‘rsatish",
+  "documentCollapse": "Yig‘ish",
+  "documentOpen": "Hujjatni ko‘rish",
+  "costPerAnswer": "Bu javob",
+
   "ok": "Yaxshi",
   "cancel": "Bekor qilish",
   "save": "Saqlash",

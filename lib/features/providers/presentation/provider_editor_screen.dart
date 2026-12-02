@@ -44,8 +44,6 @@ class _ProviderEditorScreenState extends ConsumerState<ProviderEditorScreen> {
   late bool _enabled;
   late int _timeout;
   ReasoningEffort? _reasoningEffort;
-  late TextEditingController _priceIn;
-  late TextEditingController _priceOut;
   bool _showKey = false;
   bool _testing = false;
   bool _saving = false;
@@ -64,13 +62,6 @@ class _ProviderEditorScreenState extends ConsumerState<ProviderEditorScreen> {
     _enabled = provider.enabled;
     _timeout = provider.timeoutSeconds;
     _reasoningEffort = provider.reasoningEffort;
-    final pricing = ModelPricing.tryParse(provider.pricingJson);
-    _priceIn = TextEditingController(
-      text: pricing == null ? '' : _trimZeros(pricing.input),
-    );
-    _priceOut = TextEditingController(
-      text: pricing == null ? '' : _trimZeros(pricing.output),
-    );
 
     if (!widget.isNew) {
       final key = ref.read(providerKeysProvider)[provider.id];
@@ -85,20 +76,6 @@ class _ProviderEditorScreenState extends ConsumerState<ProviderEditorScreen> {
     _apiKey.dispose();
     _modelInput.dispose();
     super.dispose();
-  }
-
-  /// `{"in":x,"out":y}`, or null when both boxes are empty so "no price" stays
-  /// distinguishable from "free".
-  String? _pricingJson() {
-    final input = double.tryParse(_priceIn.text.trim().replaceAll(',', '.'));
-    final output = double.tryParse(_priceOut.text.trim().replaceAll(',', '.'));
-    if ((input ?? 0) <= 0 && (output ?? 0) <= 0) return null;
-    return '{"in":${input ?? 0},"out":${output ?? 0}}';
-  }
-
-  static String _trimZeros(double value) {
-    final text = value.toStringAsFixed(4);
-    return text.replaceAll(RegExp(r'0+$'), '').replaceAll(RegExp(r'\.$'), '');
   }
 
   Future<void> _save() async {
@@ -125,7 +102,6 @@ class _ProviderEditorScreenState extends ConsumerState<ProviderEditorScreen> {
         timeoutSeconds: _timeout,
         reasoningEffort: _reasoningEffort,
         clearReasoningEffort: _reasoningEffort == null,
-        pricingJson: _pricingJson(),
       );
       await ref.read(providerRepositoryProvider).save(config);
       final key = _apiKey.text.trim();
@@ -353,8 +329,14 @@ class _ProviderEditorScreenState extends ConsumerState<ProviderEditorScreen> {
               ),
               const SizedBox(height: 12),
               for (final model in _models)
-                _ModelRow(
+                _EditableModelRow(
+                  key: ValueKey(model.id),
                   model: model,
+                  onChanged: (next) => setState(
+                    () => _models = [
+                      for (final m in _models) m.id == next.id ? next : m,
+                    ],
+                  ),
                   onRemove: () => setState(
                     () => _models = _models.where((m) => m.id != model.id).toList(),
                   ),
@@ -503,33 +485,6 @@ class _ProviderEditorScreenState extends ConsumerState<ProviderEditorScreen> {
                 ),
               ],
             ),
-          _Section(
-            title: l10n.costTitle,
-            children: [
-              Text(
-                l10n.costPricingHint,
-                style: TextStyle(fontSize: 12, color: p.inkTertiary),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: _PriceField(
-                      controller: _priceIn,
-                      label: l10n.costPricingInput,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _PriceField(
-                      controller: _priceOut,
-                      label: l10n.costPricingOutput,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
           _Section(
             title: l10n.advancedSettings,
             children: [
@@ -789,44 +744,131 @@ class _KindChip extends StatelessWidget {
   }
 }
 
-class _ModelRow extends StatelessWidget {
-  const _ModelRow({required this.model, required this.onRemove});
+/// A model with its price, editable in place.
+///
+/// Prices are per model because they differ by an order of magnitude within one
+/// provider. Leaving both fields empty means "unknown", which the cost screen
+/// shows as tokens only rather than pretending the model is free.
+class _EditableModelRow extends StatefulWidget {
+  const _EditableModelRow({
+    super.key,
+    required this.model,
+    required this.onChanged,
+    required this.onRemove,
+  });
 
   final ProviderModel model;
+  final ValueChanged<ProviderModel> onChanged;
   final VoidCallback onRemove;
+
+  @override
+  State<_EditableModelRow> createState() => _EditableModelRowState();
+}
+
+class _EditableModelRowState extends State<_EditableModelRow> {
+  late final TextEditingController _input;
+  late final TextEditingController _output;
+
+  @override
+  void initState() {
+    super.initState();
+    final pricing = ModelPricing.tryParse(widget.model.pricingJson);
+    _input = TextEditingController(text: _format(pricing?.input));
+    _output = TextEditingController(text: _format(pricing?.output));
+  }
+
+  @override
+  void dispose() {
+    _input.dispose();
+    _output.dispose();
+    super.dispose();
+  }
+
+  static String _format(double? value) {
+    if (value == null || value <= 0) return '';
+    final text = value.toStringAsFixed(4);
+    return text.replaceAll(RegExp(r'0+$'), '').replaceAll(RegExp(r'\.$'), '');
+  }
+
+  void _commit() {
+    final input = double.tryParse(_input.text.trim().replaceAll(',', '.'));
+    final output = double.tryParse(_output.text.trim().replaceAll(',', '.'));
+    final json = ((input ?? 0) <= 0 && (output ?? 0) <= 0)
+        ? null
+        : '{"in":${input ?? 0},"out":${output ?? 0}}';
+    widget.onChanged(
+      ProviderModel(
+        id: widget.model.id,
+        label: widget.model.label,
+        reasoning: widget.model.reasoning,
+        reasoningEfforts: widget.model.reasoningEfforts,
+        serverSearch: widget.model.serverSearch,
+        pricingJson: json,
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final l10n = context.l10n;
     return Container(
-      margin: const EdgeInsets.only(bottom: 6),
-      padding: const EdgeInsets.fromLTRB(12, 9, 6, 9),
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
       decoration: BoxDecoration(
         color: p.surfaceSunken,
         borderRadius: BorderRadius.circular(9),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: Text(
-              model.id,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontFamily: AppTypography.mono,
-                fontSize: 12.5,
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  widget.model.id,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontFamily: AppTypography.mono,
+                    fontSize: 12.5,
+                  ),
+                ),
               ),
-            ),
+              Pressable(
+                onTap: widget.onRemove,
+                child: Padding(
+                  padding: const EdgeInsets.all(5),
+                  child: Icon(
+                    Icons.close_rounded,
+                    size: 15,
+                    color: p.inkTertiary,
+                  ),
+                ),
+              ),
+            ],
           ),
-          Pressable(
-            onTap: onRemove,
-            child: Padding(
-              padding: const EdgeInsets.all(5),
-              child: Icon(
-                Icons.close_rounded,
-                size: 15,
-                color: p.inkTertiary,
-              ),
+          const SizedBox(height: 8),
+          Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _PriceField(
+                    controller: _input,
+                    label: l10n.costPricingInput,
+                    onChanged: _commit,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _PriceField(
+                    controller: _output,
+                    label: l10n.costPricingOutput,
+                    onChanged: _commit,
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -860,16 +902,22 @@ class _AddButton extends StatelessWidget {
 
 /// One of the two price boxes in the provider editor.
 class _PriceField extends StatelessWidget {
-  const _PriceField({required this.controller, required this.label});
+  const _PriceField({
+    required this.controller,
+    required this.label,
+    this.onChanged,
+  });
 
   final TextEditingController controller;
   final String label;
+  final VoidCallback? onChanged;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     return TextField(
       controller: controller,
+      onChanged: onChanged == null ? null : (_) => onChanged!(),
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       style: const TextStyle(fontFamily: 'JetBrainsMono', fontSize: 13),
       decoration: InputDecoration(

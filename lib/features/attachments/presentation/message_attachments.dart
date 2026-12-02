@@ -5,6 +5,7 @@ import '../../../../core/localization/l10n_ext.dart';
 import '../../../../core/theme/dimensions.dart';
 import '../../../../core/theme/palette.dart';
 import '../../chat/presentation/chat_providers.dart';
+import '../../documents/presentation/document_sheet.dart';
 import '../domain/attachment_models.dart';
 
 /// Live list of files attached to one message, rendered under its bubble.
@@ -48,17 +49,44 @@ class _AttachmentCard extends ConsumerWidget {
   final Attachment attachment;
   final bool alignEnd;
 
+  void _openDocument(BuildContext context) {
+    // Tapping "ask about this page" drops the question into the composer of the
+    // chat that owns the message, so the follow-up stays in the same thread.
+    DocumentSheet.show(
+      context,
+      attachment: attachment,
+      onAskAboutPage: (page) {
+        final messenger = ScaffoldMessenger.maybeOf(context);
+        messenger?.showSnackBar(
+          SnackBar(
+            content: Text(
+              context.l10n.documentAskPage,
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final p = context.palette;
     final l10n = context.l10n;
     final isImage = attachment.isImage;
 
+    // A readable document opens its own sheet: the reader can see what the app
+    // extracted, page by page, before trusting an answer built on it.
+    final isDocument = !isImage && attachment.hasText && attachment.mimeType == 'application/pdf';
+
     return Tooltip(
-      message: l10n.attachmentOpen,
+      message: isDocument ? l10n.documentOpen : l10n.attachmentOpen,
       child: InkWell(
         borderRadius: BorderRadius.circular(10),
-        onTap: isImage ? () => _preview(context, ref) : null,
+        onTap: isImage
+            ? () => _preview(context, ref)
+            : isDocument
+            ? () => _openDocument(context)
+            : null,
         child: Container(
           constraints: const BoxConstraints(maxWidth: 220),
           padding: EdgeInsets.fromLTRB(isImage ? 4 : 9, isImage ? 4 : 7, 10, isImage ? 4 : 7),

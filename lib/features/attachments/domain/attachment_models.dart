@@ -1,7 +1,6 @@
-import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 import '../../../core/database/app_database.dart';
+import '../../documents/domain/pdf_document.dart';
 
 /// What an attachment fundamentally is, which decides how it is sent to a model.
 enum AttachmentKind {
@@ -151,7 +150,7 @@ abstract final class AttachmentLimits {
   }
 }
 
-/// Reads text out of a file without a full PDF engine.
+/// Reads text out of a file, using the page-aware PDF parser for PDFs.
 ///
 /// PDFs are decoded only when they contain an uncompressed text stream, which
 /// covers documents exported by most editors; otherwise the caller falls back to
@@ -169,7 +168,12 @@ abstract final class AttachmentTextExtractor {
     if (size > AttachmentLimits.maxBytes) return null;
 
     if (mimeType == 'application/pdf') {
-      return _extractPdf(file.readAsBytesSync());
+      final document = PdfTextExtractor.parseFile(path);
+      if (!document.isReadable) return null;
+      // Page markers are kept: they let an answer cite the page it read.
+      return document.fullText.length > _maxChars
+          ? document.fullText.substring(0, _maxChars)
+          : document.fullText;
     }
     if (mimeType.startsWith('text/') || AttachmentLimits.isText(path)) {
       final text = file.readAsStringSync();
@@ -178,21 +182,4 @@ abstract final class AttachmentTextExtractor {
     return null;
   }
 
-  /// Pulls `(...)` strings out of PDF content streams.
-  static String? _extractPdf(Uint8List bytes) {
-    final raw = latin1.decode(bytes, allowInvalid: true);
-    final buffer = StringBuffer();
-    final textChunks = RegExp(r'\(([^()\\]{2,})\)').allMatches(raw);
-    for (final match in textChunks) {
-      final chunk = match.group(1) ?? '';
-      // Skip binary noise and PDF operators.
-      if (chunk.trim().isEmpty) continue;
-      if (chunk.codeUnits.any((c) => c < 32 && c != 10 && c != 13)) continue;
-      buffer.write(chunk);
-      buffer.write(' ');
-      if (buffer.length > _maxChars) break;
-    }
-    final text = buffer.toString().trim();
-    return text.length < 40 ? null : text;
-  }
 }

@@ -59,6 +59,7 @@ class ProviderModel {
     this.reasoning = false,
     this.reasoningEfforts = const [],
     this.serverSearch = false,
+    this.pricingJson,
   });
 
   final String id;
@@ -73,6 +74,10 @@ class ProviderModel {
   /// The provider can run a web search itself and return citations.
   final bool serverSearch;
 
+  /// USD per million tokens as `{"in":x,"out":y}`. Null when the price is
+  /// unknown, which is different from free.
+  final String? pricingJson;
+
   String get displayName => (label?.trim().isNotEmpty ?? false) ? label! : id;
 
   Map<String, dynamic> toJson() => {
@@ -82,6 +87,7 @@ class ProviderModel {
     if (reasoningEfforts.isNotEmpty)
       'reasoningEfforts': reasoningEfforts.map((e) => e.wire).toList(),
     if (serverSearch) 'serverSearch': true,
+    if (pricingJson != null) 'pricingJson': pricingJson,
   };
 
   static ProviderModel fromJson(Object? json) {
@@ -97,6 +103,7 @@ class ProviderModel {
         reasoning: json['reasoning'] == true || efforts.isNotEmpty,
         reasoningEfforts: efforts,
         serverSearch: json['serverSearch'] == true,
+        pricingJson: json['pricingJson']?.toString(),
       );
     }
     return const ProviderModel(id: '');
@@ -117,7 +124,6 @@ class ProviderConfig {
     this.builtIn = false,
     this.timeoutSeconds = 90,
     this.reasoningEffort,
-    this.pricingJson,
     this.createdAt,
   });
 
@@ -134,9 +140,6 @@ class ProviderConfig {
   /// Preferred thinking level to forward with every request, when supported.
   final ReasoningEffort? reasoningEffort;
 
-  /// USD per million tokens as `{"in":x,"out":y}`. Null means the price is
-  /// unknown, which is different from free.
-  final String? pricingJson;
   final DateTime? createdAt;
 
   bool get supportsReasoning =>
@@ -153,7 +156,6 @@ class ProviderConfig {
     bool? enabled,
     int? timeoutSeconds,
     ReasoningEffort? reasoningEffort,
-    String? pricingJson,
     bool clearReasoningEffort = false,
   }) {
     return ProviderConfig(
@@ -169,7 +171,6 @@ class ProviderConfig {
       reasoningEffort: clearReasoningEffort
           ? null
           : (reasoningEffort ?? this.reasoningEffort),
-      pricingJson: pricingJson ?? this.pricingJson,
       createdAt: createdAt,
     );
   }
@@ -185,7 +186,6 @@ class ProviderConfig {
     'builtIn': builtIn,
     'timeoutSeconds': timeoutSeconds,
     if (reasoningEffort != null) 'reasoningEffort': reasoningEffort!.wire,
-    if (pricingJson != null) 'pricingJson': pricingJson,
   };
 
   factory ProviderConfig.fromJson(Map<String, dynamic> json) => ProviderConfig(
@@ -197,7 +197,6 @@ class ProviderConfig {
         .map(ProviderModel.fromJson)
         .where((m) => m.id.isNotEmpty)
         .toList(),
-    pricingJson: json['pricingJson']?.toString(),
     headers: (json['headers'] as Map?)?.map(
           (k, v) => MapEntry(k.toString(), v.toString()),
         ) ??
@@ -262,6 +261,11 @@ const _glmEfforts = [
 /// Factory defaults for the providers that ship with the app. Models are
 /// seeded but can be freely edited or extended by the user.
 abstract final class ProviderPresets {
+  /// Published list prices, per model, used as a starting point so the cost
+  /// view means something before the user types anything. They are not a
+  /// promise -- every plan, region and discount differs -- and the editor lets
+  /// any of them be changed or cleared. No entry means "unknown", which shows
+  /// tokens only rather than pretending the model is free.
   static const openai = ProviderConfig(
     id: 'openai',
     name: 'OpenAI',
@@ -269,11 +273,11 @@ abstract final class ProviderPresets {
     baseUrl: 'https://api.openai.com/v1',
     builtIn: true,
     models: [
-      ProviderModel(id: 'gpt-4o'),
-      ProviderModel(id: 'gpt-4o-mini'),
-      ProviderModel(id: 'gpt-4.1'),
-      ProviderModel(id: 'gpt-4.1-mini'),
-      ProviderModel(id: 'o4-mini'),
+      ProviderModel(id: 'gpt-4o', pricingJson: '{"in":2.5,"out":10}'),
+      ProviderModel(id: 'gpt-4o-mini', pricingJson: '{"in":0.15,"out":0.6}'),
+      ProviderModel(id: 'gpt-4.1', pricingJson: '{"in":2,"out":8}'),
+      ProviderModel(id: 'gpt-4.1-mini', pricingJson: '{"in":0.4,"out":1.6}'),
+      ProviderModel(id: 'o4-mini', pricingJson: '{"in":1.1,"out":4.4}'),
     ],
   );
 
@@ -292,18 +296,21 @@ abstract final class ProviderPresets {
         label: 'DeepSeek V4.1 Flash 1017',
         reasoning: true,
         reasoningEfforts: _deepseekEfforts,
+        pricingJson: '{"in":0.28,"out":0.42}',
       ),
       ProviderModel(
         id: 'deepseek-ai/deepseek-v4.1-flash',
         label: 'DeepSeek V4.1 Flash',
         reasoning: true,
         reasoningEfforts: _deepseekEfforts,
+        pricingJson: '{"in":0.28,"out":0.42}',
       ),
       ProviderModel(
         id: 'zai-org/glm-5.3-flash',
         label: 'Z.AI GLM 5.3 Flash',
         reasoning: true,
         reasoningEfforts: _glmEfforts,
+        pricingJson: '{"in":0.2,"out":1.0}',
       ),
     ],
   );

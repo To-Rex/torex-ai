@@ -1,10 +1,14 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:torex_ai/core/providers/app_providers.dart';
 import 'package:torex_ai/features/chat/domain/chat_models.dart';
 import 'package:torex_ai/features/chat/presentation/widgets/chat_search_bar.dart';
 import 'package:torex_ai/features/cost/domain/cost_models.dart';
+import 'package:torex_ai/features/providers/domain/provider_models.dart';
 import 'package:torex_ai/features/speech/presentation/speech_providers.dart';
+
+import 'support/test_harness.dart';
 
 /// A fake engine: records what it was asked to say and reports completion when
 /// the test decides the "audio" is done.
@@ -193,6 +197,48 @@ void main() {
     });
   });
 
+  group('shipped pricing', () {
+    test('presets carry prices and they survive storage', () async {
+      final harness = await TestHarness.create(seedChats: false);
+      addTearDown(harness.dispose);
+
+      final providers = await harness.container
+          .read(providerRepositoryProvider)
+          .all();
+
+      final priced = <String>[];
+      for (final provider in providers) {
+        for (final model in provider.models) {
+          if (model.pricingJson != null) {
+            priced.add('${provider.id}::${model.id}');
+          }
+        }
+      }
+
+      // A fresh install must be useful without typing anything: the cost view
+      // is only worth having if the shipping models know their rates.
+      expect(priced, isNotEmpty);
+      expect(priced, contains('openai::gpt-4o'));
+      expect(priced, contains('deploy::deepseek-ai/deepseek-v4.1-flash-1017'));
+    });
+
+    test('different models in one provider keep their own price', () async {
+      final providers = ProviderPresets.all
+          .firstWhere((p) => p.id == 'openai');
+      final big = providers.models.firstWhere((m) => m.id == 'gpt-4o');
+      final small = providers.models.firstWhere((m) => m.id == 'gpt-4o-mini');
+
+      final bigPrice = ModelPricing.tryParse(big.pricingJson)!;
+      final smallPrice = ModelPricing.tryParse(small.pricingJson)!;
+
+      expect(
+        bigPrice.output,
+        greaterThan(smallPrice.output * 5),
+        reason: 'a flagship model costs far more than its mini sibling',
+      );
+    });
+  });
+
   group('cost aggregation', () {
     ChatMessageEntity turn({
       required String model,
@@ -217,7 +263,12 @@ void main() {
       );
     }
 
-    const pricing = {'p1': ModelPricing(input: 3, output: 15)};
+    // Prices are keyed by provider *and* model, because one provider sells
+    // models at very different rates.
+    const pricing = {
+      'p1::a': ModelPricing(input: 3, output: 15),
+      'p1::b': ModelPricing(input: 3, output: 15),
+    };
 
     test('sums prompt and completion separately', () {
       final summary = summariseCost(
