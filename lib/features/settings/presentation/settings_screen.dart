@@ -237,6 +237,24 @@ class SettingsScreen extends ConsumerWidget {
             ],
           ),
           _SettingsGroup(
+            title: l10n.speechSettings,
+            children: [
+              _SliderRow(
+                icon: Icons.speed_rounded,
+                label: l10n.speechRate,
+                subtitle: l10n.speechRateHint,
+                value: settings.speechRate,
+                min: 0.25,
+                max: 0.9,
+                divisions: 13,
+                display: '${(settings.speechRate * 2).toStringAsFixed(1)}×',
+                onChanged: (v) => ref
+                    .read(appSettingsProvider.notifier)
+                    .update((s) => s.copyWith(speechRate: v)),
+              ),
+            ],
+          ),
+          _SettingsGroup(
             title: l10n.webSearch,
             children: [
               _SwitchRow(

@@ -226,6 +226,29 @@ class OpenAiCompatibleClient extends BaseHttpProvider {
         message: describeFailureBody(json),
       );
     }
+
+    // Usage can arrive on any chunk -- on the first, the last, or on a chunk
+    // with no choices at all -- so it is collected first and attached to
+    // whatever delta this event produces.
+    final usage = usageFrom(json);
+    final promptTokens = usage.prompt;
+    final completionTokens = usage.completion;
+    StreamDelta? deltaOf({
+      String? content,
+      String? reasoning,
+      String? model,
+      List<SearchResult>? citations,
+    }) {
+      return StreamDelta(
+        content: content,
+        reasoning: reasoning,
+        model: model,
+        citations: citations,
+        promptTokens: promptTokens,
+        completionTokens: completionTokens,
+      );
+    }
+
     final choices = json['choices'];
     if (choices is List && choices.isNotEmpty) {
       final choice = choices.first;
@@ -240,7 +263,7 @@ class OpenAiCompatibleClient extends BaseHttpProvider {
         // citations because text came first would lose the sources entirely.
         final citations = _citationsIn(target: delta ?? message);
         if (content != null && content.toString().isNotEmpty) {
-          return StreamDelta(
+          return deltaOf(
             content: content.toString(),
             model: model,
             citations: citations.isEmpty ? null : citations,
@@ -252,13 +275,16 @@ class OpenAiCompatibleClient extends BaseHttpProvider {
             (delta is Map ? delta['reasoning'] : null) ??
             (message is Map ? message['reasoning_content'] : null);
         if (reasoning != null && reasoning.toString().isNotEmpty) {
-          return StreamDelta(reasoning: reasoning.toString(), model: model);
+          return deltaOf(reasoning: reasoning.toString(), model: model);
         }
         if (citations.isNotEmpty) {
-          return StreamDelta(citations: citations, model: model);
+          return deltaOf(citations: citations, model: model);
         }
-        if (model != null) return StreamDelta(model: model);
+        if (model != null) return deltaOf(model: model);
       }
+    }
+    if (promptTokens != null || completionTokens != null) {
+      return deltaOf();
     }
     return null;
   }
@@ -369,7 +395,18 @@ class AnthropicClient extends BaseHttpProvider {
       case 'message_start':
         final message = json['message'];
         if (message is Map) {
-          return StreamDelta(model: message['model']?.toString());
+          final (prompt: prompt, completion: _) = usageFrom(json);
+          return StreamDelta(
+            model: message['model']?.toString(),
+            promptTokens: prompt,
+          );
+        }
+        return null;
+      case 'message_delta':
+        // Anthropic reports the running output count here.
+        final (prompt: _, completion: completion) = usageFrom(json);
+        if (completion != null) {
+          return StreamDelta(completionTokens: completion);
         }
         return null;
       case 'error':
@@ -478,6 +515,7 @@ class GeminiClient extends BaseHttpProvider {
       );
     }
     final grounded = _geminiCitations(json);
+    final usage = usageFrom(json);
     final candidates = json['candidates'];
     if (candidates is List && candidates.isNotEmpty) {
       final candidate = candidates.first;
@@ -493,13 +531,30 @@ class GeminiClient extends BaseHttpProvider {
               }
             }
             if (buffer.isNotEmpty) {
-              return StreamDelta(content: buffer.toString(), citations: grounded);
+              return StreamDelta(
+                content: buffer.toString(),
+                citations: grounded,
+                promptTokens: usage.prompt,
+                completionTokens: usage.completion,
+              );
             }
           }
         }
       }
     }
-    if (grounded.isNotEmpty) return StreamDelta(citations: grounded);
+    if (grounded.isNotEmpty) {
+      return StreamDelta(
+        citations: grounded,
+        promptTokens: usage.prompt,
+        completionTokens: usage.completion,
+      );
+    }
+    if (usage.prompt != null || usage.completion != null) {
+      return StreamDelta(
+        promptTokens: usage.prompt,
+        completionTokens: usage.completion,
+      );
+    }
     return null;
   }
 }

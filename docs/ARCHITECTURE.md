@@ -169,6 +169,32 @@ The outcome is stored on the message (`messages.search_json`, schema v5), which
 is what lets the transcript show its sources after a restart and lets the reader
 distinguish a grounded answer from an unassisted one.
 
+## Reading tools
+
+**Text to speech** is chunked, not streamed whole. Engines expose no position
+inside an utterance, so a long answer spoken as one call gives the UI nothing to
+show. The text is split at sentence boundaries (`splitForSpeech`), each chunk is
+one platform utterance, and the fraction done is the count of finished chunks --
+real progress rather than an animation pretending to be one. Markdown is
+flattened first (`stripMarkdownForSpeech`), because a speech engine reads
+`**`, `###` and code fences literally.
+
+**Bookmarks live on the message**, not in a separate table. A saved answer keeps
+its model, its sources, its variants and its position in the conversation, so
+opening one returns the reader to where it was written instead of to a detached
+snippet.
+
+**Find in chat** is deliberately separate from the global search screen: one
+answers "which conversation", the other "where in this one". The in-chat bar
+walks the already-loaded message list, so it costs no query and stays instant.
+
+**Cost** is computed, never recorded. Every message stores its own token counts,
+so any range can be re-aggregated without a ledger that could drift out of sync
+with deletions. Tokens are exact when the provider reports them and estimated
+otherwise; money is always an estimate, since prices are user-entered and the
+invoice is the only authority. A model with no price shows tokens and an em
+dash rather than a confident `$0.00`.
+
 ## Errors
 
 `AppFailure` carries a `FailureKind`, never a user-facing string. The

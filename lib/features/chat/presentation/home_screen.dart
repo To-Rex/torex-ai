@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/l10n_ext.dart';
@@ -11,6 +14,7 @@ import '../../../core/ui/surfaces.dart';
 import '../../legal/presentation/legal_screens.dart';
 import '../../search/presentation/search_screen.dart';
 import '../../settings/presentation/settings_screen.dart';
+import '../../sharing/data/share_receiver.dart';
 import '../../web_search/presentation/search_providers.dart';
 import 'chat_providers.dart';
 import 'chat_screen.dart';
@@ -31,6 +35,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   String? _activeChatId;
   final _composerKey = GlobalKey<ChatComposerState>();
+  StreamSubscription<SharedContent>? _shareSub;
 
   @override
   void initState() {
@@ -44,6 +49,51 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         setState(() => _activeChatId = pending);
       }
     });
+
+    // A share can launch the app or arrive while it is already open.
+    final receiver = ref.read(shareReceiverProvider);
+    _shareSub = receiver.stream.listen(_acceptShare);
+    unawaited(
+      receiver.initialShare().then((content) {
+        if (content != null) _acceptShare(content);
+      }),
+    );
+  }
+
+  @override
+  void dispose() {
+    unawaited(_shareSub?.cancel());
+    super.dispose();
+  }
+
+  /// Turns a share into a new conversation with the text staged and any images
+  /// attached, because "share to Torex" should mean "ask about this".
+  Future<void> _acceptShare(SharedContent content) async {
+    if (content.isEmpty || !mounted) return;
+
+    final chat = await startNewChat(ref);
+    if (!mounted) return;
+    setState(() => _activeChatId = chat.id);
+
+    for (final path in content.files) {
+      try {
+        final file = File(path);
+        if (!file.existsSync()) continue;
+        await ref
+            .read(draftAttachmentsProvider(chat.id).notifier)
+            .add(
+              fileName: path.split('/').last,
+              bytes: await file.readAsBytes(),
+            );
+      } on Object {
+        // A file that vanished between the intent and now is not worth an error
+        // dialog; the text still lands in the composer.
+      }
+    }
+
+    if (content.hasText) {
+      _composerKey.currentState?.setText(content.text.trim());
+    }
   }
 
   Future<void> _startChat({String? text}) async {

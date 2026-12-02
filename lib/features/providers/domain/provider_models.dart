@@ -117,6 +117,7 @@ class ProviderConfig {
     this.builtIn = false,
     this.timeoutSeconds = 90,
     this.reasoningEffort,
+    this.pricingJson,
     this.createdAt,
   });
 
@@ -132,6 +133,10 @@ class ProviderConfig {
 
   /// Preferred thinking level to forward with every request, when supported.
   final ReasoningEffort? reasoningEffort;
+
+  /// USD per million tokens as `{"in":x,"out":y}`. Null means the price is
+  /// unknown, which is different from free.
+  final String? pricingJson;
   final DateTime? createdAt;
 
   bool get supportsReasoning =>
@@ -148,6 +153,7 @@ class ProviderConfig {
     bool? enabled,
     int? timeoutSeconds,
     ReasoningEffort? reasoningEffort,
+    String? pricingJson,
     bool clearReasoningEffort = false,
   }) {
     return ProviderConfig(
@@ -163,6 +169,7 @@ class ProviderConfig {
       reasoningEffort: clearReasoningEffort
           ? null
           : (reasoningEffort ?? this.reasoningEffort),
+      pricingJson: pricingJson ?? this.pricingJson,
       createdAt: createdAt,
     );
   }
@@ -178,6 +185,7 @@ class ProviderConfig {
     'builtIn': builtIn,
     'timeoutSeconds': timeoutSeconds,
     if (reasoningEffort != null) 'reasoningEffort': reasoningEffort!.wire,
+    if (pricingJson != null) 'pricingJson': pricingJson,
   };
 
   factory ProviderConfig.fromJson(Map<String, dynamic> json) => ProviderConfig(
@@ -189,6 +197,7 @@ class ProviderConfig {
         .map(ProviderModel.fromJson)
         .where((m) => m.id.isNotEmpty)
         .toList(),
+    pricingJson: json['pricingJson']?.toString(),
     headers: (json['headers'] as Map?)?.map(
           (k, v) => MapEntry(k.toString(), v.toString()),
         ) ??

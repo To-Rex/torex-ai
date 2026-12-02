@@ -34,6 +34,11 @@ API kalitlar esa Keychain / Keystore ichida shifrlanadi.
 | **Zaxira** | JSON import/eksport va to‘liq zip snapshot (baza + fayllar + sozlamalar) |
 | **Formula** | LaTeX `$inline$` va `$$blok$$` ko‘rinishida |
 | **Veb-qidiruv** | Provayder o‘zi qidira olsa — o‘zi; aks holda Tavily / Brave / SearXNG. Manbalar javob ostida |
+| **Ovozli o‘qish** | Har bir javobni ovoz chiqarib tinglash: pauza, jumla bo‘yicha o‘tish, tezlik |
+| **Saqlanganlar** | Muhim javoblarga yulduzcha — suhbat bilan birga saqlanadi |
+| **Suhbat ichida qidiruv** | Shu suhbatdagi xabarlar orasidan izlash, mosliklar sanog‘i bilan |
+| **Xarajat** | Tokenlar (kiruvchi/chiquvchi) va model bo‘yicha taxminiy summa |
+| **Ulashish** | Android'da boshqa ilovadan matn yoki rasmni Torex'ga yuborish |
 | **Maxfiylik** | Local-first (Drift/SQLite), kalitlar platforma keychain’ida, telemetriya yo‘q |
 | **Lokalizatsiya** | O‘zbekcha (standart), Русский, English — qayta ishga tushirmasdan almashadi |
 | **Mavzular** | Light, Dark, Night (OLED), System — silliq o‘tishlar, doimiy saqlash |

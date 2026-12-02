@@ -17,12 +17,14 @@ import '../../../core/ui/pressable.dart';
 import '../../attachments/presentation/attachment_picker.dart';
 import '../../prompts/presentation/prompt_library.dart';
 import '../../reports/presentation/report_sheet.dart';
+import '../../speech/presentation/speech_widgets.dart';
 import '../../web_search/presentation/message_sources.dart';
 import '../../web_search/presentation/search_providers.dart';
 import '../domain/chat_models.dart';
 import 'chat_providers.dart';
 import 'widgets/chat_actions_sheet.dart';
 import 'widgets/chat_composer.dart';
+import 'widgets/chat_search_bar.dart';
 import 'widgets/message_bubble.dart';
 import 'widgets/model_picker.dart';
 
@@ -47,6 +49,12 @@ class ChatScreen extends ConsumerStatefulWidget {
 class _ChatScreenState extends ConsumerState<ChatScreen> {
   final _scrollController = ScrollController();
   final _composerKey = GlobalKey<ChatComposerState>();
+
+  /// One key per rendered message, so a search hit can be scrolled to exactly.
+  final _messageKeys = <String, GlobalKey>{};
+
+  GlobalKey _keyFor(String messageId) =>
+      _messageKeys.putIfAbsent(messageId, () => GlobalKey());
   bool _showJumpToBottom = false;
   int _lastCount = 0;
 
@@ -71,6 +79,35 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       ..removeListener(_onScroll)
       ..dispose();
     super.dispose();
+  }
+
+  /// Brings a search hit into view, then leaves the highlight on it.
+  void _jumpToMessage(String messageId) {
+    final key = _messageKeys[messageId];
+    final context = key?.currentContext;
+    if (context == null) {
+      // The message is outside the builder's window; scroll near the end and
+      // try again once the list has laid out.
+      _scrollToBottom(animate: false);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final retry = _messageKeys[messageId]?.currentContext;
+        if (retry != null) {
+          Scrollable.ensureVisible(
+            retry,
+            duration: const Duration(milliseconds: 260),
+            curve: Motion.standard,
+            alignment: 0.15,
+          );
+        }
+      });
+      return;
+    }
+    Scrollable.ensureVisible(
+      context,
+      duration: const Duration(milliseconds: 260),
+      curve: Motion.standard,
+      alignment: 0.15,
+    );
   }
 
   void _scrollToBottom({bool animate = true}) {
@@ -238,6 +275,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               onOpenDrawer: widget.onOpenDrawer,
               showBack: widget.showBack,
               chatId: widget.chatId,
+              onSearch: () =>
+                  ref.read(chatSearchProvider.notifier).open(),
+            ),
+            ChatSearchBar(
+              messages: messages,
+              onJumpTo: _jumpToMessage,
             ),
             Expanded(
               child: Stack(
@@ -265,7 +308,19 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                         }
                         final message = messages[index];
                         final isLast = index == messages.length - 1;
-                        return MessageBubble(
+                        final findState = ref.watch(chatSearchProvider);
+                        final matches = findState.query.trim().isEmpty
+                            ? const <String>[]
+                            : matchMessageIds(messages, findState.query);
+                        final matchIndex = matches.indexOf(message.id);
+                        final isCurrent =
+                            matchIndex >= 0 &&
+                            matchIndex == findState.activeMatch;
+                        return KeyedSubtree(
+                          key: _keyFor(message.id),
+                          child: SearchMatchHighlight(
+                            active: isCurrent,
+                            child: MessageBubble(
                           message: message.copyWith(
                             variantTotal: variantTotalOf(message),
                           ),
@@ -304,6 +359,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                           onEdit: message.isUser
                               ? () => _editMessage(message)
                               : null,
+                          ),
+                        ),
                         );
                       },
                     ),
@@ -331,6 +388,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 ],
               ),
             ),
+            // The reading bar sits just above the composer so the controls are
+            // within thumb reach while the text is still visible.
+            const ReadingBar(),
             Container(
               decoration: BoxDecoration(
                 color: p.background,
@@ -464,6 +524,7 @@ class _ChatHeader extends ConsumerWidget {
     required this.onOpenDrawer,
     required this.showBack,
     required this.chatId,
+    required this.onSearch,
   });
 
   final Chat? chat;
@@ -471,6 +532,7 @@ class _ChatHeader extends ConsumerWidget {
   final VoidCallback onOpenDrawer;
   final bool showBack;
   final String chatId;
+  final VoidCallback onSearch;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -528,6 +590,10 @@ class _ChatHeader extends ConsumerWidget {
                 ],
               ),
             ),
+          ),
+          _HeaderIcon(
+            icon: Icons.search_rounded,
+            onTap: onSearch,
           ),
           _HeaderIcon(
             icon: Icons.share_outlined,

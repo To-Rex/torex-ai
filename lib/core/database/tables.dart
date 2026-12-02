@@ -16,6 +16,11 @@ class Providers extends Table {
 
   /// Preferred `reasoning_effort` to forward, when the model supports it.
   TextColumn get reasoningEffort => text().nullable()();
+
+  /// USD per million input/output tokens, as JSON `{"in":0.15,"out":0.6}`.
+  /// Null means "unknown": the UI shows token counts but no money, because a
+  /// guessed price is worse than a missing one.
+  TextColumn get pricingJson => text().nullable()();
   IntColumn get sortOrder => integer().withDefault(const Constant(0))();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
   DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
@@ -93,6 +98,15 @@ class Messages extends Table {
 
   /// JSON of the web search that supported this answer, if any.
   TextColumn get searchJson => text().nullable()();
+
+  /// Pinned by the reader. Bookmarks are a separate axis from [variantActive]
+  /// so an answer can be both an alternative and saved.
+  BoolColumn get bookmarked => boolean().withDefault(const Constant(false))();
+
+  /// What the request cost, kept separately so a cost estimate can bill input
+  /// and output tokens at their different rates.
+  IntColumn get promptTokens => integer().nullable()();
+  IntColumn get completionTokens => integer().nullable()();
 
   IntColumn get status => integer().withDefault(const Constant(0))();
   TextColumn get errorKind => text().nullable()();

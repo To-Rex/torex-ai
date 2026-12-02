@@ -157,6 +157,8 @@ class ChatRepository {
     MessageState? state,
     String? errorKind,
     int? tokenCount,
+    int? promptTokens,
+    int? completionTokens,
     String? reasoningContent,
     int? reasoningTokens,
   }) {
@@ -166,9 +168,31 @@ class ChatRepository {
       status: state?.index,
       errorKind: errorKind,
       tokenCount: tokenCount,
+      promptTokens: promptTokens,
+      completionTokens: completionTokens,
       reasoningContent: reasoningContent,
       reasoningTokens: reasoningTokens,
     );
+  }
+
+  Future<void> setBookmarked(String id, bool bookmarked) =>
+      _db.setBookmarked(id, bookmarked);
+
+  /// Every message in the workspace, newest first. Used by the cost view,
+  /// which aggregates over any time range and therefore cannot start from a
+  /// single conversation.
+  Future<List<ChatMessageEntity>> allMessages({int limit = 20000}) async {
+    final rows = await _db.allMessageRows(limit: limit);
+    return rows.map(ChatMessageEntity.fromRow).toList();
+  }
+
+  /// Saved answers with the title of the conversation they came from.
+  Future<List<(ChatMessageEntity, String)>> bookmarks() async {
+    final rows = await _db.bookmarkedMessages();
+    return [
+      for (final (row, chatTitle) in rows)
+        (ChatMessageEntity.fromRow(row), chatTitle),
+    ];
   }
 
   Future<void> deleteMessage(String id) => _db.deleteMessage(id);

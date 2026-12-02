@@ -1,7 +1,7 @@
 name: torex_ai
 description: "Torex AI — a premium, local-first multi-provider AI workspace."
 publish_to: 'none'
-version: 1.6.0+2
+version: 1.7.0+3
 
 environment:
   sdk: ^3.13.5
@@ -45,6 +45,8 @@ dependencies:
   archive: ^4.7.1
   quick_actions: ^1.1.1
   flutter_math_fork: ^0.7.4
+  flutter_tts: ^4.2.5
+  receive_sharing_intent: ^1.9.0
 
 dev_dependencies:
   flutter_test:

@@ -51,7 +51,7 @@ class AppDatabase extends _$AppDatabase {
   }
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -72,6 +72,13 @@ class AppDatabase extends _$AppDatabase {
       if (from >= 4 && from < 5) {
         // Web search provenance per answer.
         await m.addColumn(messages, messages.searchJson);
+      }
+      if (from < 6) {
+        // Bookmarks, and the input/output split that a cost estimate needs.
+        await m.addColumn(messages, messages.bookmarked);
+        await m.addColumn(messages, messages.promptTokens);
+        await m.addColumn(messages, messages.completionTokens);
+        await m.addColumn(providers, providers.pricingJson);
       }
       if (from >= 3 && from < 4) {
         await m.createTable(reports);
@@ -299,6 +306,8 @@ class AppDatabase extends _$AppDatabase {
     int? status,
     String? errorKind,
     int? tokenCount,
+    int? promptTokens,
+    int? completionTokens,
     String? reasoningContent,
     int? reasoningTokens,
   }) {
@@ -313,6 +322,12 @@ class AppDatabase extends _$AppDatabase {
         tokenCount: tokenCount == null
             ? const Value.absent()
             : Value(tokenCount),
+        promptTokens: promptTokens == null
+            ? const Value.absent()
+            : Value(promptTokens),
+        completionTokens: completionTokens == null
+            ? const Value.absent()
+            : Value(completionTokens),
         reasoningContent: reasoningContent == null
             ? const Value.absent()
             : Value(reasoningContent),
@@ -325,6 +340,45 @@ class AppDatabase extends _$AppDatabase {
 
   Future<void> deleteMessage(String id) {
     return (delete(messages)..where((m) => m.id.equals(id))).go();
+  }
+
+  Future<void> setBookmarked(String id, bool bookmarked) {
+    return (update(messages)..where((m) => m.id.equals(id))).write(
+      MessagesCompanion(
+        bookmarked: Value(bookmarked),
+        updatedAt: Value(DateTime.now()),
+      ),
+    );
+  }
+
+  /// Saved answers, newest first, with their conversation title.
+  Future<List<(MessageRow, String)>> bookmarkedMessages({int limit = 200}) async {
+    final query = select(messages).join([
+      innerJoin(chats, chats.id.equalsExp(messages.chatId)),
+    ])
+      ..where(messages.bookmarked.equals(true))
+      ..orderBy([OrderingTerm.desc(messages.updatedAt)])
+      ..limit(limit);
+
+    final rows = await query.get();
+    return [
+      for (final row in rows)
+        (row.readTable(messages), row.readTable(chats).title),
+    ];
+  }
+
+  Future<List<MessageRow>> allMessageRows({int limit = 20000}) {
+    return (select(messages)
+          ..orderBy([(m) => OrderingTerm.desc(m.createdAt)])
+          ..limit(limit))
+        .get();
+  }
+
+  Future<int> countBookmarks() async {
+    final rows = await customSelect(
+      'SELECT COUNT(*) AS c FROM messages WHERE bookmarked = 1',
+    ).get();
+    return rows.first.read<int>('c');
   }
 
   /// Opens a gap in the ordering so a variant can be inserted inline.

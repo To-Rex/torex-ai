@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../core/errors/failure.dart';
 import '../../../core/localization/l10n/app_localizations.dart';
 import '../../../core/localization/l10n_ext.dart';
@@ -11,6 +12,7 @@ import '../../../core/ui/app_button.dart';
 import '../../../core/ui/app_sheet.dart';
 import '../../../core/ui/pressable.dart';
 import '../../chat/presentation/widgets/chat_composer.dart';
+import '../../cost/domain/cost_models.dart';
 import '../data/provider_clients.dart';
 import '../domain/provider_contract.dart';
 import '../domain/provider_models.dart';
@@ -42,6 +44,8 @@ class _ProviderEditorScreenState extends ConsumerState<ProviderEditorScreen> {
   late bool _enabled;
   late int _timeout;
   ReasoningEffort? _reasoningEffort;
+  late TextEditingController _priceIn;
+  late TextEditingController _priceOut;
   bool _showKey = false;
   bool _testing = false;
   bool _saving = false;
@@ -60,6 +64,13 @@ class _ProviderEditorScreenState extends ConsumerState<ProviderEditorScreen> {
     _enabled = provider.enabled;
     _timeout = provider.timeoutSeconds;
     _reasoningEffort = provider.reasoningEffort;
+    final pricing = ModelPricing.tryParse(provider.pricingJson);
+    _priceIn = TextEditingController(
+      text: pricing == null ? '' : _trimZeros(pricing.input),
+    );
+    _priceOut = TextEditingController(
+      text: pricing == null ? '' : _trimZeros(pricing.output),
+    );
 
     if (!widget.isNew) {
       final key = ref.read(providerKeysProvider)[provider.id];
@@ -74,6 +85,20 @@ class _ProviderEditorScreenState extends ConsumerState<ProviderEditorScreen> {
     _apiKey.dispose();
     _modelInput.dispose();
     super.dispose();
+  }
+
+  /// `{"in":x,"out":y}`, or null when both boxes are empty so "no price" stays
+  /// distinguishable from "free".
+  String? _pricingJson() {
+    final input = double.tryParse(_priceIn.text.trim().replaceAll(',', '.'));
+    final output = double.tryParse(_priceOut.text.trim().replaceAll(',', '.'));
+    if ((input ?? 0) <= 0 && (output ?? 0) <= 0) return null;
+    return '{"in":${input ?? 0},"out":${output ?? 0}}';
+  }
+
+  static String _trimZeros(double value) {
+    final text = value.toStringAsFixed(4);
+    return text.replaceAll(RegExp(r'0+$'), '').replaceAll(RegExp(r'\.$'), '');
   }
 
   Future<void> _save() async {
@@ -100,6 +125,7 @@ class _ProviderEditorScreenState extends ConsumerState<ProviderEditorScreen> {
         timeoutSeconds: _timeout,
         reasoningEffort: _reasoningEffort,
         clearReasoningEffort: _reasoningEffort == null,
+        pricingJson: _pricingJson(),
       );
       await ref.read(providerRepositoryProvider).save(config);
       final key = _apiKey.text.trim();
@@ -478,6 +504,33 @@ class _ProviderEditorScreenState extends ConsumerState<ProviderEditorScreen> {
               ],
             ),
           _Section(
+            title: l10n.costTitle,
+            children: [
+              Text(
+                l10n.costPricingHint,
+                style: TextStyle(fontSize: 12, color: p.inkTertiary),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: _PriceField(
+                      controller: _priceIn,
+                      label: l10n.costPricingInput,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _PriceField(
+                      controller: _priceOut,
+                      label: l10n.costPricingOutput,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          _Section(
             title: l10n.advancedSettings,
             children: [
               Row(
@@ -800,6 +853,37 @@ class _AddButton extends StatelessWidget {
           borderRadius: BorderRadius.circular(12),
         ),
         child: Icon(Icons.add_rounded, size: 20, color: p.background),
+      ),
+    );
+  }
+}
+
+/// One of the two price boxes in the provider editor.
+class _PriceField extends StatelessWidget {
+  const _PriceField({required this.controller, required this.label});
+
+  final TextEditingController controller;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return TextField(
+      controller: controller,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      style: const TextStyle(fontFamily: 'JetBrainsMono', fontSize: 13),
+      decoration: InputDecoration(
+        labelText: label,
+        labelStyle: TextStyle(fontSize: 11.5, color: p.inkTertiary),
+        isDense: true,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(Radii.xs),
+          borderSide: BorderSide(color: p.hairline),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(Radii.xs),
+          borderSide: BorderSide(color: p.hairline),
+        ),
       ),
     );
   }

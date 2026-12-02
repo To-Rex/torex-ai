@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../../core/localization/l10n_ext.dart';
 import '../../../../core/theme/palette.dart';
 import '../../../../core/time/clock.dart';
+import '../../../bookmarks/presentation/bookmarks_screen.dart';
+import '../../../cost/presentation/cost_screen.dart';
 import '../../../projects/presentation/projects_screen.dart';
 import '../../../settings/presentation/appearance_sheet.dart';
 import '../../../settings/presentation/settings_screen.dart';
@@ -144,6 +147,28 @@ class AppDrawer extends ConsumerWidget {
                         MaterialPageRoute(
                           builder: (_) => const FoldersScreen(),
                         ),
+                      );
+                    },
+                  ),
+                  _DrawerAction(
+                    icon: Icons.bookmark_border_rounded,
+                    label: l10n.bookmarksTitle,
+                    onTap: () {
+                      Navigator.pop(context);
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const BookmarksScreen(),
+                        ),
+                      );
+                    },
+                  ),
+                  _DrawerAction(
+                    icon: Icons.receipt_long_outlined,
+                    label: l10n.costTitle,
+                    onTap: () {
+                      Navigator.pop(context);
+                      Navigator.of(context).push(
+                        MaterialPageRoute(builder: (_) => const CostScreen()),
                       );
                     },
                   ),

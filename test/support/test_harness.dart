@@ -16,6 +16,7 @@ import 'package:torex_ai/features/chat/presentation/chat_providers.dart';
 import 'package:torex_ai/features/projects/data/project_repository.dart';
 import 'package:torex_ai/features/settings/domain/app_settings.dart';
 import 'package:torex_ai/features/settings/presentation/stats_screen.dart';
+import 'package:torex_ai/features/sharing/data/share_receiver.dart';
 
 
 /// Fixed "now" shared by every harness instance. Seed data is created relative
@@ -23,6 +24,20 @@ import 'package:torex_ai/features/settings/presentation/stats_screen.dart';
 final frozenNow = DateTime(2026, 5, 12, 15, 30);
 
 /// A test-only container with an in-memory database and optional seed data.
+/// A receiver that never delivers anything, for tests and golden screenshots.
+class _NoShareReceiver implements ShareReceiver {
+  const _NoShareReceiver();
+
+  @override
+  Future<SharedContent?> initialShare() async => null;
+
+  @override
+  Stream<SharedContent> get stream => const Stream.empty();
+
+  @override
+  Future<void> dispose() async {}
+}
+
 class TestHarness {
   TestHarness._(this.db, this.container);
 
@@ -33,10 +48,15 @@ class TestHarness {
     AppSettings settings = const AppSettings(onboardingCompleted: true),
     Locale? locale,
     bool seedChats = false,
+    /// Extra overrides for the harness container, applied after the defaults.
+    /// Lets a test swap a platform-backed service (text-to-speech, sharing)
+    /// without reaching into the container after it is built.
+    List<Object> extraOverrides = const [],
   }) async {
     final db = AppDatabase.withExecutor(NativeDatabase.memory());
     final container = ProviderContainer(
       overrides: [
+        ...extraOverrides.cast(),
         databaseProvider.overrideWithValue(db),
         appSettingsProvider.overrideWith(
           () => _HarnessSettings(settings.copyWith(
@@ -49,6 +69,10 @@ class TestHarness {
         clockProvider.overrideWithValue(() => frozenNow),
         // No platform channels under flutter_test.
         statsDatabasePathProvider.overrideWithValue(() async => null),
+        // The share plugin's event channel does not exist here, and its
+        // failure surfaces as an uncaught async error rather than from
+        // listen(); a null receiver is the honest stub.
+        shareReceiverProvider.overrideWithValue(const _NoShareReceiver()),
       ],
     );
 

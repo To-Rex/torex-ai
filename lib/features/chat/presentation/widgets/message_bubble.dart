@@ -9,6 +9,7 @@ import '../../../../core/ui/markdown_view.dart';
 import '../../../../core/ui/pressable.dart';
 import '../../../../core/ui/reasoning_block.dart';
 import '../../../attachments/presentation/message_attachments.dart';
+import '../../../speech/presentation/speech_widgets.dart';
 import '../../../web_search/presentation/message_sources.dart';
 import '../../domain/chat_models.dart';
 import '../chat_providers.dart';
@@ -147,7 +148,9 @@ class MessageBubble extends ConsumerWidget {
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: _AssistantActions(
+                messageId: message.id,
                 content: content,
+                bookmarked: message.bookmarked,
                 showRegenerate: isLast && onRegenerate != null,
                 onRegenerate: onRegenerate,
                 timestamp: showTimestamp ? message.createdAt : null,
@@ -263,9 +266,11 @@ class _UserBubble extends StatelessWidget {
   }
 }
 
-class _AssistantActions extends StatelessWidget {
+class _AssistantActions extends ConsumerWidget {
   const _AssistantActions({
+    required this.messageId,
     required this.content,
+    required this.bookmarked,
     required this.showRegenerate,
     this.onRegenerate,
     this.timestamp,
@@ -278,7 +283,9 @@ class _AssistantActions extends StatelessWidget {
     this.onReport,
   });
 
+  final String messageId;
   final String content;
+  final bool bookmarked;
   final bool showRegenerate;
   final VoidCallback? onRegenerate;
   final DateTime? timestamp;
@@ -291,7 +298,7 @@ class _AssistantActions extends StatelessWidget {
   final VoidCallback? onReport;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final p = context.palette;
     final l10n = context.l10n;
     return Row(
@@ -302,6 +309,22 @@ class _AssistantActions extends StatelessWidget {
           onTap: () {
             Clipboard.setData(ClipboardData(text: content));
             context.showNotice(l10n.responseCopied);
+          },
+        ),
+        SpeakButton(messageId: messageId, text: content, compact: true),
+        _ActionIcon(
+          icon: bookmarked ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
+          tooltip: bookmarked ? l10n.bookmarkRemove : l10n.bookmarkAdd,
+          onTap: () async {
+            await ref.read(chatRepositoryProvider).setBookmarked(
+              messageId,
+              !bookmarked,
+            );
+            if (context.mounted) {
+              context.showNotice(
+                bookmarked ? l10n.bookmarkRemoved : l10n.bookmarkAdded,
+              );
+            }
           },
         ),
         if (showRegenerate)

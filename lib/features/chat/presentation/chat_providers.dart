@@ -575,6 +575,10 @@ class ChatRuntimeController extends Notifier<ChatRuntime> {
 
     final reasoningBuffer = StringBuffer();
     final providerCitations = <SearchResult>[];
+    // The provider's own counts when it reports them; an estimate otherwise,
+    // so the cost view always has something to show.
+    int? reportedPrompt;
+    int? reportedCompletion;
     var lastFlush = DateTime.now();
     try {
       await for (final delta in client.stream(
@@ -591,6 +595,10 @@ class ChatRuntimeController extends Notifier<ChatRuntime> {
         }
         if (delta.citations != null && delta.citations!.isNotEmpty) {
           providerCitations.addAll(delta.citations!);
+        }
+        if (delta.promptTokens != null) reportedPrompt = delta.promptTokens;
+        if (delta.completionTokens != null) {
+          reportedCompletion = delta.completionTokens;
         }
         if (delta.content != null && delta.content!.isNotEmpty) {
           buffer.write(delta.content);
@@ -616,11 +624,14 @@ class ChatRuntimeController extends Notifier<ChatRuntime> {
       final content = buffer.toString().trim();
       final reasoning = reasoningBuffer.toString().trim();
       final stopped = token.isCancelled;
+      final outputTokens = reportedCompletion ?? estimateTokens(content);
       await _repo.setMessageContent(
         placeholder.id,
         content,
         state: stopped ? MessageState.stopped : MessageState.complete,
-        tokenCount: estimateTokens(content),
+        tokenCount: outputTokens,
+        promptTokens: reportedPrompt ?? estimatedPromptTokens(request),
+        completionTokens: outputTokens,
         reasoningContent: reasoning.isEmpty ? null : reasoning,
         reasoningTokens: reasoning.isEmpty ? null : estimateTokens(reasoning),
       );
@@ -635,11 +646,14 @@ class ChatRuntimeController extends Notifier<ChatRuntime> {
       final partial = buffer.toString().trim();
       if (failure.kind == FailureKind.cancelled) {
         final partialReasoning = reasoningBuffer.toString().trim();
+        final partialTokens = reportedCompletion ?? estimateTokens(partial);
         await _repo.setMessageContent(
           placeholder.id,
           partial,
           state: MessageState.stopped,
-          tokenCount: estimateTokens(partial),
+          tokenCount: partialTokens,
+          promptTokens: reportedPrompt ?? estimatedPromptTokens(request),
+          completionTokens: partialTokens,
           reasoningContent: partialReasoning.isEmpty ? null : partialReasoning,
           reasoningTokens: partialReasoning.isEmpty
               ? null
@@ -851,6 +865,21 @@ class _Resolved {
 int estimateTokens(String text) {
   if (text.isEmpty) return 0;
   return (text.length / 3.8).ceil();
+}
+
+/// Rough input size of a request, counted over everything that is sent.
+///
+/// It is an estimate on purpose: only the provider knows the real tokenizer,
+/// and most only bill input silently. Good enough to notice that a long chat
+/// costs more than a short one.
+int estimatedPromptTokens(CompletionRequest request) {
+  var total = 0;
+  for (final message in request.messages) {
+    total += estimateTokens(message.content);
+    // Chat framing (role markers, separators) is a handful of tokens each.
+    total += 4;
+  }
+  return total;
 }
 
 /// The model used for the next message. Falls back to the app default, then to

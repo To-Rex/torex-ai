@@ -51,6 +51,9 @@ class ChatMessageEntity {
     this.variantActive = true,
     this.variantIndex = 0,
     this.variantTotal = 1,
+    this.bookmarked = false,
+    this.promptTokens,
+    this.completionTokens,
   });
 
   final String id;
@@ -79,6 +82,15 @@ class ChatMessageEntity {
   /// How many alternatives exist for this answer.
   final int variantTotal;
 
+  /// Saved by the reader. Independent of variants: an answer can be both the
+  /// active alternative and a bookmark.
+  final bool bookmarked;
+
+  /// Exact split reported by the provider, when it reported one. Used to price
+  /// the turn, because input and output tokens are billed differently.
+  final int? promptTokens;
+  final int? completionTokens;
+
   bool get hasReasoning =>
       reasoningContent != null && reasoningContent!.trim().isNotEmpty;
 
@@ -98,6 +110,9 @@ class ChatMessageEntity {
     bool? variantActive,
     int? variantIndex,
     int? variantTotal,
+    bool? bookmarked,
+    int? promptTokens,
+    int? completionTokens,
   }) {
     return ChatMessageEntity(
       id: id,
@@ -117,6 +132,9 @@ class ChatMessageEntity {
       variantActive: variantActive ?? this.variantActive,
       variantIndex: variantIndex ?? this.variantIndex,
       variantTotal: variantTotal ?? this.variantTotal,
+      bookmarked: bookmarked ?? this.bookmarked,
+      promptTokens: promptTokens ?? this.promptTokens,
+      completionTokens: completionTokens ?? this.completionTokens,
     );
   }
 
@@ -137,6 +155,9 @@ class ChatMessageEntity {
     variantGroupId: row.variantGroupId,
     variantActive: row.variantActive,
     variantIndex: row.variantIndex,
+    bookmarked: row.bookmarked,
+    promptTokens: row.promptTokens,
+    completionTokens: row.completionTokens,
   );
 
   ChatMessage toCompletionMessage() =>

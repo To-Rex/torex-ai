@@ -14,6 +14,8 @@ class StreamDelta {
     this.model,
     this.done = false,
     this.citations,
+    this.promptTokens,
+    this.completionTokens,
   });
 
   final String? content;
@@ -23,6 +25,40 @@ class StreamDelta {
 
   /// Pages the provider says it used, when it browsed on its own.
   final List<SearchResult>? citations;
+
+  /// Exact counts the provider reported. Null when it did not, in which case
+  /// the caller estimates instead of showing nothing.
+  final int? promptTokens;
+  final int? completionTokens;
+}
+
+/// Reads a `usage` object out of an OpenAI-compatible payload.
+///
+/// Providers disagree on names (`prompt_tokens` vs `input_tokens`) and send the
+/// block on a different chunk (usually the last, sometimes the first), so both
+/// spellings are accepted wherever it appears.
+({int? prompt, int? completion}) usageFrom(Object? json) {
+  if (json is! Map) return (prompt: null, completion: null);
+  final usage = json['usage'] ?? json['usageMetadata'];
+  if (usage is! Map) return (prompt: null, completion: null);
+
+  int? pick(List<String> keys) {
+    for (final key in keys) {
+      final value = usage[key];
+      if (value is int) return value;
+      if (value is num) return value.round();
+    }
+    return null;
+  }
+
+  return (
+    prompt: pick(const ['prompt_tokens', 'input_tokens', 'promptTokenCount']),
+    completion: pick(const [
+      'completion_tokens',
+      'output_tokens',
+      'candidatesTokenCount',
+    ]),
+  );
 }
 
 /// Raised when the user (or the app) aborts an in-flight generation.

@@ -3,6 +3,62 @@
 All notable changes to Torex AI are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.7.0] — 2026-12-02
+
+Five reader tools, all local-first and none of them requiring setup.
+
+### Read aloud
+- Every answer gets a play control. Speech is chunked at sentence boundaries,
+  which is what makes the progress ring real: the fraction reflects utterances
+  actually finished, not a guess.
+- A reading bar above the composer carries pause/resume, seek, sentence skip,
+  speed and stop, so the reader never has to scroll back to the answer they are
+  hearing.
+- Markdown is reduced to prose before it is spoken: code blocks are announced by
+  line count instead of spelled out, links keep their label, LaTeX becomes
+  "formula", and `%`/`&`/dashes take their spoken form.
+- Speed is set in Settings and read from the same preference everywhere.
+
+### Bookmarks
+- Star any answer; saved answers collect in a drawer entry with the
+  conversation they came from, a clipped preview, and an inline play control.
+- Stored on the message rather than copied, so a bookmark keeps its model, its
+  sources and its place in the thread.
+
+### Find in chat
+- A search field under the header, with a match counter and previous/next
+  stepping. The matching message gets a tinted left edge so the reader can see
+  why the app jumped there.
+- Global search still answers "which chat"; this answers "where in it".
+
+### Cost
+- Token counts are now collected from the provider when it reports them
+  (`usage`, `usageMetadata`, Anthropic's `message_delta`) and estimated
+  otherwise. Input and output are stored separately because they are billed
+  differently.
+- A Cost screen totals the workspace for today / 7 days / all time, with a
+  per-model breakdown and an input-vs-output ratio bar.
+- Pricing is per provider (`$ / 1M` input and output) in the provider editor.
+  No price means the screen shows tokens and "—", never a fake `$0.00`. Every
+  figure is labelled as an estimate, because only the provider's invoice is
+  authoritative.
+
+### Share in
+- On Android, text, links and images can be shared into Torex from any app. The
+  share opens a new conversation with the text staged and the images attached,
+  so "share to Torex" means "ask about this".
+
+### Schema
+- **v6** adds `messages.bookmarked`, `messages.prompt_tokens`,
+  `messages.completion_tokens` and `providers.pricing_json`. Verified against a
+  real v5 database: existing conversations survive and gain the new columns.
+
+### Notes
+- A missing share channel (tests, an unregistered build) is caught and ignored:
+  sharing is a convenience, the chat is the product.
+- iOS share needs a Share Extension target configured in Xcode; until then the
+  feature is Android-only and everything else is unchanged.
+
 ## [1.6.4] — 2026-12-01
 
 ### Added

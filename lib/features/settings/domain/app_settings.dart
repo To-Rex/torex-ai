@@ -54,6 +54,7 @@ class AppSettings {
     this.searchEngine = 'tavily',
     this.searchBaseUrl = '',
     this.searchMaxResults = 5,
+    this.speechRate = 0.5,
     this.systemPrompt = '',
     this.defaultProviderId,
     this.defaultModelId,
@@ -87,6 +88,11 @@ class AppSettings {
 
   /// How many pages are injected as context.
   final int searchMaxResults;
+
+  /// Speech speed for read-aloud, in the engines' 0..1 scale where 0.5 is
+  /// normal. Kept separate from text size: someone who needs large type does
+  /// not necessarily read slowly.
+  final double speechRate;
   final String systemPrompt;
   final String? defaultProviderId;
   final String? defaultModelId;
@@ -114,6 +120,7 @@ class AppSettings {
     String? searchEngine,
     String? searchBaseUrl,
     int? searchMaxResults,
+    double? speechRate,
     String? systemPrompt,
     String? defaultProviderId,
     String? defaultModelId,
@@ -138,6 +145,7 @@ class AppSettings {
       searchEngine: searchEngine ?? this.searchEngine,
       searchBaseUrl: searchBaseUrl ?? this.searchBaseUrl,
       searchMaxResults: searchMaxResults ?? this.searchMaxResults,
+      speechRate: speechRate ?? this.speechRate,
       systemPrompt: systemPrompt ?? this.systemPrompt,
       defaultProviderId: defaultProviderId ?? this.defaultProviderId,
       defaultModelId: clearDefaultModel
@@ -165,6 +173,7 @@ class AppSettings {
     'searchEngine': searchEngine,
     'searchBaseUrl': searchBaseUrl,
     'searchMaxResults': searchMaxResults.toString(),
+    'speechRate': speechRate.toString(),
     'systemPrompt': systemPrompt,
     'defaultProviderId': ?defaultProviderId,
     'defaultModelId': ?defaultModelId,
@@ -196,6 +205,7 @@ class AppSettings {
       searchEngine: (map['searchEngine'] ?? 'tavily'),
       searchBaseUrl: map['searchBaseUrl'] ?? '',
       searchMaxResults: parseInt(map['searchMaxResults'], 5).clamp(1, 10),
+      speechRate: parseDouble(map['speechRate'], 0.5).clamp(0.2, 1.0),
       systemPrompt: map['systemPrompt'] ?? '',
       defaultProviderId: map['defaultProviderId'],
       defaultModelId: map['defaultModelId'],
